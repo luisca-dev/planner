@@ -1,9 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import PouchDB from 'pouchdb-browser';
-import PouchDBMemory from 'pouchdb-adapter-memory';
 import LZString from 'lz-string';
-
-PouchDB.plugin(PouchDBMemory);
 
 function safeGetItem(key: string): string | null {
   try {
@@ -141,6 +138,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     () => safeGetItem(LS_REMOTE_DB_LOCKED) === '1'
   );
   const [syncTrigger, setSyncTrigger] = useState(0);
+  const [idbUnavailable, setIdbUnavailable] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const activitiesRef = useRef<ActivityDoc[]>([]);
@@ -180,7 +178,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [showToast]);
 
-  // 2. Initialize PouchDB (with automatic memory fallback for Safari Private Browsing)
+  // 2. Initialize PouchDB (with direct remote HTTP fallback for Safari Private Browsing)
   useEffect(() => {
     let cancelled = false;
 
@@ -193,15 +191,22 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setTimeout(() => reject(new Error('IndexedDB timeout')), 2000)
           ),
         ]);
-        if (!cancelled) setDb(idb);
+        if (!cancelled) {
+          setIdbUnavailable(false);
+          setDb(idb);
+        }
       } catch (err) {
-        console.warn('IndexedDB unavailable, falling back to memory adapter:', err);
-        try {
-          const memDb = new PouchDB(DB_NAME, { adapter: 'memory' });
-          if (!cancelled) setDb(memDb);
-        } catch (memErr) {
-          console.error('Failed to open memory PouchDB:', memErr);
-          if (!cancelled) setReady(true);
+        console.warn('IndexedDB unavailable, using direct remote fallback:', err);
+        if (cancelled) return;
+        setIdbUnavailable(true);
+        const remoteUrl = safeGetItem(LS_REMOTE_DB);
+        if (remoteUrl) {
+          const remoteOnlyDb = new PouchDB(remoteUrl, { skip_setup: true });
+          setDb(remoteOnlyDb);
+          setSyncStatus('online');
+        } else {
+          setSyncStatus('local');
+          setReady(true);
         }
       }
     };
@@ -324,10 +329,26 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [db, reloadAllDocs, showToast]);
 
-  // 4. Live bidirectional CouchDB sync (ported from old branch)
+  // 4. Live bidirectional CouchDB sync (or direct remote switch when IndexedDB is unavailable)
   useEffect(() => {
-    if (!db) return;
     const remoteUrl = safeGetItem(LS_REMOTE_DB);
+
+    if (idbUnavailable) {
+      if (remoteUrl) {
+        const remoteOnlyDb = new PouchDB(remoteUrl, { skip_setup: true });
+        setDb(remoteOnlyDb);
+        setSyncStatus('online');
+        setSyncError(null);
+      } else {
+        setDb(null);
+        setSyncStatus('local');
+        setSyncError(null);
+        setReady(true);
+      }
+      return;
+    }
+
+    if (!db) return;
     if (!remoteUrl) {
       setSyncStatus('local');
       setSyncError(null);
@@ -372,7 +393,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => {
       syncHandler.cancel();
     };
-  }, [db, syncTrigger]);
+  }, [db, idbUnavailable, syncTrigger]);
 
   const currentUser = users.find((u) => u._id === currentUserId) || null;
   currentUserRef.current = currentUser;

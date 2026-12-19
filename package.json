@@ -9,17 +9,12 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
-    "assert": "^2.1.0",
-    "buffer": "^6.0.3",
     "events": "^3.3.0",
     "jszip": "^3.10.1",
     "lz-string": "^1.5.0",
-    "pouchdb-adapter-memory": "^9.0.0",
     "pouchdb-browser": "^8.0.1",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "stream-browserify": "^3.0.0",
-    "util": "^0.12.5"
+    "react-dom": "^18.2.0"
   },
   "devDependencies": {
     "@types/jszip": "^3.4.0",
