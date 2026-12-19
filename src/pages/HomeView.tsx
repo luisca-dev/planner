@@ -1,0 +1,242 @@
+import React from 'react';
+import { useMia } from '../context/MiaContext';
+import { ACTIVITY_STATUS_META } from '../constants/db';
+import { UI_LABELS } from '../constants/app';
+import { findActivityConflicts, formatCurrency, formatDateRange, getSharedConflictSpaces } from '../utils/conflicts';
+import { Icon } from '../components/Icon';
+import { PriorityIcons } from '../components/PriorityBadge';
+import { StatusIcon } from '../components/StatusIcon';
+import type { MainTab } from '../components/BottomNav';
+
+interface HomeViewProps {
+  onNavigateTab: (tab: MainTab) => void;
+  onOpenPropose: () => void;
+}
+
+export const HomeView: React.FC<HomeViewProps> = ({ onNavigateTab, onOpenPropose }) => {
+  const { currentUser, currentDepartment, activities, teamMembers, spiritualReminders, strategicPriorities } = useMia();
+
+  if (!currentUser || !currentDepartment) return null;
+
+  const myActivities = activities.filter((a) => a.departmentId === currentDepartment._id);
+  const activeActivities = myActivities.filter((a) => a.status !== 'Cancelada');
+  const myTeam = teamMembers.filter((m) => m.departmentId === currentDepartment._id);
+
+  const totalRequested = activeActivities.reduce((sum, a) => sum + (a.requestedBudget || 0), 0);
+  const totalApproved = activeActivities
+    .filter((a) => a.status === 'Aprobada' || a.status === 'Completada')
+    .reduce((sum, a) => sum + (a.approvedBudget ?? a.requestedBudget ?? 0), 0);
+
+  const maxBudget = currentDepartment.maxBudget || 0;
+  const remaining = Math.max(0, maxBudget - totalApproved);
+  const approvedPct = maxBudget > 0 ? Math.min(100, Math.round((totalApproved / maxBudget) * 100)) : 0;
+
+  const conflictCount = activeActivities.filter(
+    (a) => findActivityConflicts(a, activities).length > 0
+  ).length;
+  const pendingTeamCount = myTeam.filter(
+    (m) => m.status === 'Propuesto' || m.status === 'En Junta'
+  ).length;
+
+  return (
+    <div className="flex flex-col gap-gutter-lg">
+      {/* Saludo y Contexto */}
+      <section className="flex items-start justify-between gap-gutter-sm">
+        <div>
+          <h1 className="font-headline text-headline-lg text-light-on-surface">
+            Hola, {currentUser.fullName}
+          </h1>
+          <p className="font-body text-body-sm text-light-on-surface-variant">
+            {currentUser.cargo || currentDepartment.name} · Año {currentDepartment.year}
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-sm shrink-0">
+          <span className="w-1.5 h-1.5 rounded-full bg-success" />
+          Activo
+        </span>
+      </section>
+
+      {/* Vida espiritual (data-driven: oculto si no hay recordatorios en DB) */}
+      {spiritualReminders.length > 0 && (
+        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+          <div className="flex items-center justify-between">
+            <h2 className="font-headline text-title-md text-light-on-surface">Vida espiritual</h2>
+            <Icon name="church" className="text-[20px] text-light-secondary" />
+          </div>
+          <div className="grid grid-cols-1 gap-2">
+            {spiritualReminders.map((rem) => (
+              <div key={rem._id} className="flex items-center gap-gutter-sm p-2.5 rounded-md bg-light-surface-container-low">
+                <div
+                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                    rem.accent === 'warning'
+                      ? 'bg-warning-container text-on-warning-container'
+                      : 'bg-light-secondary-container text-light-on-secondary-container'
+                  }`}
+                >
+                  <Icon name={rem.icon || 'church'} className="text-[18px]" />
+                </div>
+                <div>
+                  <p className="font-label text-label-md text-light-on-surface">{rem.title}</p>
+                  <p className="font-body text-body-sm text-light-on-surface-variant">{rem.subtitle}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Presupuesto Operativo Anual */}
+      <section className="bg-deep-obsidian text-blanco-puro rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+        <div className="flex items-start justify-between gap-gutter-sm">
+          <div>
+            <h2 className="font-headline text-title-md text-blanco-puro">
+              Presupuesto Operativo {currentDepartment.year}
+            </h2>
+            <p className="font-body text-body-sm text-light-on-primary-container">
+              Tope máximo asignado al departamento
+            </p>
+          </div>
+          <span className="font-mono text-title-lg text-blanco-puro tabular-nums shrink-0">
+            {maxBudget > 0 ? formatCurrency(maxBudget) : 'Sin tope'}
+          </span>
+        </div>
+
+        <div className="w-full h-2.5 rounded-full bg-light-primary-container overflow-hidden">
+          <div
+            className="h-full rounded-full bg-violeta-check transition-all duration-300"
+            style={{ width: `${approvedPct}%` }}
+          />
+        </div>
+
+        <div className="flex items-center justify-between font-label text-label-sm text-light-on-primary-container tabular-nums">
+          <span>{approvedPct}% aprobado</span>
+          <span>{maxBudget > 0 ? `Quedan ${formatCurrency(remaining)}` : 'Tope pendiente'}</span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-gutter-sm pt-2 border-t border-light-primary-container">
+          <div>
+            <p className="font-label text-label-sm text-light-on-primary-container">Solicitado</p>
+            <p className="font-mono text-title-md text-blanco-puro tabular-nums">{formatCurrency(totalRequested)}</p>
+          </div>
+          <div>
+            <p className="font-label text-label-sm text-light-on-primary-container">Aprobado</p>
+            <p className="font-mono text-title-md text-blanco-puro tabular-nums">{formatCurrency(totalApproved)}</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Resumen Rápido */}
+      <section className="grid grid-cols-2 gap-gutter-sm">
+        <button
+          type="button"
+          onClick={() => onNavigateTab('activities')}
+          className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md text-left flex flex-col gap-1 hover:border-light-secondary transition-colors"
+        >
+          <div className="flex items-center justify-between text-light-outline">
+            <Icon name="event_note" className="text-[20px] text-light-secondary" />
+            <Icon name="chevron_right" className="text-[18px]" />
+          </div>
+          <span className="font-headline text-headline-md text-light-on-surface tabular-nums">
+            {activeActivities.length}
+          </span>
+          <span className="font-label text-label-md text-light-on-surface">Actividades</span>
+          <span className={`font-body text-body-sm ${conflictCount > 0 ? 'text-light-error' : 'text-light-outline'}`}>
+            {conflictCount > 0 ? `${conflictCount} con conflicto` : 'Sin conflictos'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateTab('team')}
+          className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md text-left flex flex-col gap-1 hover:border-light-secondary transition-colors"
+        >
+          <div className="flex items-center justify-between text-light-outline">
+            <Icon name="groups" className="text-[20px] text-light-secondary" />
+            <Icon name="chevron_right" className="text-[18px]" />
+          </div>
+          <span className="font-headline text-headline-md text-light-on-surface tabular-nums">
+            {myTeam.length}
+          </span>
+          <span className="font-label text-label-md text-light-on-surface">Equipo</span>
+          <span className="font-body text-body-sm text-light-outline">
+            {pendingTeamCount === 1 ? '1 propuesto' : `${pendingTeamCount} propuestos`}
+          </span>
+        </button>
+      </section>
+
+      {/* Próximas actividades */}
+      <section className="flex flex-col gap-gutter-sm">
+        <div className="flex items-center justify-between">
+          <h2 className="font-headline text-title-lg text-light-on-surface">Próximas actividades</h2>
+          <button
+            type="button"
+            onClick={onOpenPropose}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md"
+          >
+            <Icon name="add" className="text-[18px]" />
+            <span>{UI_LABELS.propose}</span>
+          </button>
+        </div>
+
+        {activeActivities.length === 0 ? (
+          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md text-center">
+            <p className="font-body text-body-md text-light-on-surface-variant">
+              Aún no hay actividades registradas para este año.
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-gutter-sm">
+            {activeActivities.slice(0, 4).map((act) => {
+              const conflicts = findActivityConflicts(act, activities);
+              const hasConflict = conflicts.length > 0;
+              const prioIds = act.strategicPriorityIds?.length
+                ? act.strategicPriorityIds
+                : act.strategicPriorityId
+                  ? [act.strategicPriorityId]
+                  : [];
+              const actPriorities = strategicPriorities.filter((p) => prioIds.includes(p.id));
+              return (
+                <article
+                  key={act._id}
+                  onClick={() => onNavigateTab('activities')}
+                  className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-2 cursor-pointer"
+                >
+                  <div className="flex flex-col gap-0.5">
+                    <h3 className="font-title text-title-md text-light-on-surface leading-snug">
+                      <PriorityIcons priorities={actPriorities} />
+                      <StatusIcon
+                        icon={hasConflict ? 'warning' : ACTIVITY_STATUS_META[act.status].icon}
+                        badgeClass={
+                          hasConflict
+                            ? 'bg-light-error-container text-light-on-error-container'
+                            : ACTIVITY_STATUS_META[act.status].badgeClass
+                        }
+                        label={hasConflict ? 'Conflicto' : act.status}
+                      />
+                      {act.title}
+                    </h3>
+                    <p className="font-body text-body-sm text-light-on-surface-variant">
+                      {formatDateRange(act.approvedDate || act.requestedDate, act.approvedEndDate || act.requestedEndDate)} · {act.space}
+                    </p>
+                  </div>
+
+                  {hasConflict ? (
+                    <p className="font-body text-body-sm text-light-error">
+                      Solapamiento con {conflicts.map((c) => `${c.departmentName} (${getSharedConflictSpaces(act, c).join(', ')})`).join('; ')}.
+                    </p>
+                  ) : (
+                    <p className="font-mono text-mono-sm text-light-outline tabular-nums">
+                      {act.status === 'Aprobada'
+                        ? `Presupuesto aprobado: ${formatCurrency(act.approvedBudget ?? act.requestedBudget)}`
+                        : `Presupuesto solicitado: ${formatCurrency(act.requestedBudget)}`}
+                    </p>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};

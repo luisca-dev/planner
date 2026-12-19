@@ -1,0 +1,510 @@
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import PouchDB from 'pouchdb-browser';
+import LZString from 'lz-string';
+import type {
+  ActionUnitsDoc,
+  ActivityDoc,
+  DepartmentDoc,
+  SpacesDoc,
+  SpiritualReminderDoc,
+  StrategicPrioritiesDoc,
+  StrategicPriority,
+  SyncStatus,
+  TeamMemberDoc,
+  ToastMessage,
+  UserDoc,
+} from '../types/mia';
+import {
+  ACTION_UNITS_DOC_ID,
+  DB_NAME,
+  LS_REMOTE_DB,
+  LS_REMOTE_DB_LOCKED,
+  LS_SESSION_USER,
+  SPACES_DOC_ID,
+  STRATEGIC_PRIORITIES_DOC_ID,
+  TOAST_TIMEOUT_MS,
+} from '../constants/db';
+import {
+  findActivityConflicts,
+  formatDateRange,
+  matchesPhone,
+  normalizeUsername,
+} from '../utils/conflicts';
+
+export interface ActivityFormInput {
+  title: string;
+  description: string;
+  requestedDate: string;
+  requestedEndDate?: string;
+  timeSlot: string;
+  startTime?: string;
+  endTime?: string;
+  allDay?: boolean;
+  spaces: string[];
+  strategicPriorityIds: string[];
+  requestedBudget: number;
+}
+
+interface MiaContextValue {
+  db: PouchDB.Database | null;
+  ready: boolean;
+  users: UserDoc[];
+  departments: DepartmentDoc[];
+  activities: ActivityDoc[];
+  teamMembers: TeamMemberDoc[];
+  spiritualReminders: SpiritualReminderDoc[];
+  actionUnits: string[];
+  spaces: string[];
+  strategicPriorities: StrategicPriority[];
+  currentUser: UserDoc | null;
+  currentDepartment: DepartmentDoc | null;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  isRemoteLocked: boolean;
+  toasts: ToastMessage[];
+  showToast: (message: string, type?: ToastMessage['type']) => void;
+  triggerSync: () => void;
+  loginStep1Lookup: (username: string) => UserDoc | null;
+  loginStep2Verify: (user: UserDoc, credential: string, mode: 'dni' | 'phone') => boolean;
+  completeUserProfile: (data: { dni: string; phone: string; actionUnit: string }) => Promise<void>;
+  logout: () => void;
+  proposeActivity: (input: ActivityFormInput) => Promise<void>;
+  updateActivity: (activityId: string, input: ActivityFormInput) => Promise<void>;
+  cancelActivity: (activityId: string) => Promise<void>;
+  proposeTeamMember: (input: { fullName: string; dni: string; roleTitle: string }) => Promise<void>;
+  reloadAllDocs: () => Promise<void>;
+}
+
+const MiaContext = createContext<MiaContextValue | undefined>(undefined);
+
+export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [db, setDb] = useState<PouchDB.Database | null>(null);
+  const [ready, setReady] = useState(false);
+  const [users, setUsers] = useState<UserDoc[]>([]);
+  const [departments, setDepartments] = useState<DepartmentDoc[]>([]);
+  const [activities, setActivities] = useState<ActivityDoc[]>([]);
+  const [teamMembers, setTeamMembers] = useState<TeamMemberDoc[]>([]);
+  const [spiritualReminders, setSpiritualReminders] = useState<SpiritualReminderDoc[]>([]);
+  const [actionUnits, setActionUnits] = useState<string[]>([]);
+  const [spaces, setSpaces] = useState<string[]>([]);
+  const [strategicPriorities, setStrategicPriorities] = useState<StrategicPriority[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
+    localStorage.getItem(LS_SESSION_USER)
+  );
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [isRemoteLocked, setIsRemoteLocked] = useState<boolean>(
+    () => localStorage.getItem(LS_REMOTE_DB_LOCKED) === '1'
+  );
+  const [syncTrigger, setSyncTrigger] = useState(0);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const activitiesRef = useRef<ActivityDoc[]>([]);
+  const currentUserRef = useRef<UserDoc | null>(null);
+
+  const showToast = useCallback((message: string, type: ToastMessage['type'] = 'success') => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev, { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, TOAST_TIMEOUT_MS);
+  }, []);
+
+  const triggerSync = useCallback(() => {
+    setSyncTrigger((n) => n + 1);
+  }, []);
+
+  // 1. Parse /#<LZString> (or legacy ?db=<LZString>) magic link on first load
+  useEffect(() => {
+    const hashParam = window.location.hash.replace(/^#\/?/, '');
+    const dbParam = hashParam || new URLSearchParams(window.location.search).get('db');
+    if (dbParam) {
+      try {
+        const decompressedUrl = LZString.decompressFromEncodedURIComponent(dbParam);
+        if (decompressedUrl && (decompressedUrl.startsWith('http://') || decompressedUrl.startsWith('https://'))) {
+          localStorage.setItem(LS_REMOTE_DB, decompressedUrl);
+          localStorage.setItem(LS_REMOTE_DB_LOCKED, '1');
+          setIsRemoteLocked(true);
+          setSyncTrigger((n) => n + 1);
+          showToast('¡Base de datos remota configurada automáticamente!', 'success');
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Error al leer enlace compartido de base de datos', 'error');
+      }
+    }
+  }, [showToast]);
+
+  // 2. Initialize PouchDB
+  useEffect(() => {
+    const localDb = new PouchDB(DB_NAME);
+    setDb(localDb);
+  }, []);
+
+  const reloadAllDocs = useCallback(async () => {
+    if (!db) return;
+    const res = await db.allDocs({ include_docs: true });
+    const docs = res.rows
+      .map((r) => r.doc as unknown as Record<string, unknown>)
+      .filter((d) => d && typeof d._id === 'string' && !d._id.startsWith('_design'));
+
+    const nextUsers: UserDoc[] = [];
+    const nextDepts: DepartmentDoc[] = [];
+    const nextActs: ActivityDoc[] = [];
+    const nextTeam: TeamMemberDoc[] = [];
+    const nextReminders: SpiritualReminderDoc[] = [];
+    let nextUnits: string[] | null = null;
+    let nextSpaces: string[] | null = null;
+    let nextPriorities: StrategicPriority[] | null = null;
+
+    for (const d of docs) {
+      if (d.type === 'user') nextUsers.push(d as unknown as UserDoc);
+      else if (d.type === 'department') nextDepts.push(d as unknown as DepartmentDoc);
+      else if (d.type === 'activity') nextActs.push(d as unknown as ActivityDoc);
+      else if (d.type === 'team_member') nextTeam.push(d as unknown as TeamMemberDoc);
+      else if (d.type === 'spiritual_reminder') {
+        const rem = d as unknown as SpiritualReminderDoc;
+        if (rem.active !== false) nextReminders.push(rem);
+      } else if (d._id === ACTION_UNITS_DOC_ID || d.type === 'action_units') {
+        const unitsDoc = d as unknown as ActionUnitsDoc;
+        if (Array.isArray(unitsDoc.units) && unitsDoc.units.length > 0) {
+          nextUnits = unitsDoc.units;
+        }
+      } else if (d._id === SPACES_DOC_ID || d.type === 'spaces') {
+        const spacesDoc = d as unknown as SpacesDoc;
+        if (Array.isArray(spacesDoc.spaces) && spacesDoc.spaces.length > 0) {
+          nextSpaces = spacesDoc.spaces;
+        }
+      } else if (d._id === STRATEGIC_PRIORITIES_DOC_ID || d.type === 'strategic_priorities') {
+        const prioDoc = d as unknown as StrategicPrioritiesDoc;
+        if (Array.isArray(prioDoc.priorities) && prioDoc.priorities.length > 0) {
+          nextPriorities = prioDoc.priorities;
+        }
+      }
+    }
+
+    nextActs.sort((a, b) => (a.approvedDate || a.requestedDate).localeCompare(b.approvedDate || b.requestedDate));
+    activitiesRef.current = nextActs;
+
+    setUsers(nextUsers);
+    setDepartments(nextDepts);
+    setActivities(nextActs);
+    setTeamMembers(nextTeam);
+    setSpiritualReminders(nextReminders);
+    setActionUnits(nextUnits ?? []);
+    setSpaces(nextSpaces ?? []);
+    setStrategicPriorities(nextPriorities ?? []);
+  }, [db]);
+
+  // 3. Initial load + optional local seed + live changes listener
+  useEffect(() => {
+    if (!db) return;
+    let active = true;
+
+    const init = async () => {
+      try {
+        await reloadAllDocs();
+      } catch (err) {
+        console.error('Error initializing MIA DB', err);
+      } finally {
+        if (active) setReady(true);
+      }
+    };
+
+    init();
+
+    const changes = db
+      .changes({
+        since: 'now',
+        live: true,
+        include_docs: true,
+      })
+      .on('change', (change) => {
+        if (!active) return;
+        const doc = change.doc as unknown as ActivityDoc | undefined;
+        if (doc && doc.type === 'activity' && !change.deleted) {
+          const me = currentUserRef.current;
+          if (me && doc.departmentId !== me.departmentId && doc.status !== 'Cancelada') {
+            const myActs = activitiesRef.current.filter(
+              (a) => a.departmentId === me.departmentId && a.status !== 'Cancelada'
+            );
+            const conflicts = findActivityConflicts(doc, myActs);
+            if (conflicts.length > 0) {
+              showToast(
+                `Conflicto detectado: ${doc.departmentName} solicitó ${doc.space} el ${formatDateRange(doc.approvedDate || doc.requestedDate, doc.approvedEndDate || doc.requestedEndDate)} (${doc.timeSlot}).`,
+                'warning'
+              );
+            }
+          }
+        }
+        reloadAllDocs();
+      });
+
+    return () => {
+      active = false;
+      changes.cancel();
+    };
+  }, [db, reloadAllDocs, showToast]);
+
+  // 4. Live bidirectional CouchDB sync (ported from old branch)
+  useEffect(() => {
+    if (!db) return;
+    const remoteUrl = localStorage.getItem(LS_REMOTE_DB);
+    if (!remoteUrl) {
+      setSyncStatus('local');
+      setSyncError(null);
+      return;
+    }
+
+    const remoteDB = new PouchDB(remoteUrl, { skip_setup: true });
+    setSyncStatus('syncing');
+
+    const syncHandler = db
+      .sync(remoteDB, {
+        live: true,
+        retry: true,
+        back_off_function: (delay) => (delay === 0 ? 1000 : Math.min(delay * 3, 30000)),
+      })
+      .on('change', () => {
+        setSyncStatus('syncing');
+        setSyncError(null);
+      })
+      .on('paused', (err) => {
+        if (err) {
+          setSyncStatus('error');
+          setSyncError(err instanceof Error ? err.message : 'Error de conexión');
+        } else {
+          setSyncStatus('online');
+          setSyncError(null);
+        }
+      })
+      .on('active', () => {
+        setSyncStatus('syncing');
+        setSyncError(null);
+      })
+      .on('denied', (err) => {
+        setSyncStatus('error');
+        setSyncError(`Acceso denegado: ${err instanceof Error ? err.message : 'Verifica permisos'}`);
+      })
+      .on('error', (err) => {
+        setSyncStatus('error');
+        setSyncError(err instanceof Error ? err.message : 'Error de sincronización');
+      });
+
+    return () => {
+      syncHandler.cancel();
+    };
+  }, [db, syncTrigger]);
+
+  const currentUser = users.find((u) => u._id === currentUserId) || null;
+  currentUserRef.current = currentUser;
+
+  const currentDepartment = currentUser
+    ? departments.find((d) => d._id === currentUser.departmentId) || null
+    : null;
+
+  const loginStep1Lookup = useCallback(
+    (usernameInput: string): UserDoc | null => {
+      const normalized = normalizeUsername(usernameInput);
+      if (!normalized) return null;
+      return users.find((u) => normalizeUsername(u.username) === normalized) || null;
+    },
+    [users]
+  );
+
+  const loginStep2Verify = useCallback(
+    (user: UserDoc, credential: string, mode: 'dni' | 'phone'): boolean => {
+      if (mode === 'phone') {
+        if (user.phone && matchesPhone(credential, user.phone)) {
+          localStorage.setItem(LS_SESSION_USER, user._id);
+          setCurrentUserId(user._id);
+          return true;
+        }
+        return false;
+      }
+      const inDigits = credential.replace(/\D/g, '');
+      const expectedDigits = (user.dni || '').replace(/\D/g, '');
+      if (inDigits && expectedDigits && inDigits === expectedDigits) {
+        localStorage.setItem(LS_SESSION_USER, user._id);
+        setCurrentUserId(user._id);
+        return true;
+      }
+      return false;
+    },
+    []
+  );
+
+  const completeUserProfile = useCallback(
+    async (data: { dni: string; phone: string; actionUnit: string }) => {
+      if (!db || !currentUser) return;
+      const updated: UserDoc = {
+        ...currentUser,
+        dni: data.dni.trim(),
+        phone: data.phone.trim(),
+        actionUnit: data.actionUnit.trim(),
+        profileCompleted: true,
+        updatedAt: new Date().toISOString(),
+      };
+      await db.put(updated);
+      await reloadAllDocs();
+      showToast('Datos guardados. ¡Bienvenido a MIA!', 'success');
+    },
+    [db, currentUser, reloadAllDocs, showToast]
+  );
+
+  const logout = useCallback(() => {
+    localStorage.removeItem(LS_SESSION_USER);
+    setCurrentUserId(null);
+  }, []);
+
+  const proposeActivity = useCallback(
+    async (input: ActivityFormInput) => {
+      if (!db || !currentUser || !currentDepartment) return;
+      const now = new Date().toISOString();
+      const endDate =
+        input.requestedEndDate && input.requestedEndDate > input.requestedDate
+          ? input.requestedEndDate
+          : undefined;
+      const doc: ActivityDoc = {
+        _id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        type: 'activity',
+        departmentId: currentDepartment._id,
+        departmentName: currentDepartment.name,
+        title: input.title.trim(),
+        description: input.description.trim(),
+        requestedDate: input.requestedDate,
+        requestedEndDate: endDate,
+        timeSlot: input.timeSlot,
+        startTime: input.allDay ? undefined : input.startTime,
+        endTime: input.allDay ? undefined : input.endTime,
+        allDay: Boolean(input.allDay),
+        space: input.spaces.join(', '),
+        spaces: input.spaces,
+        strategicPriorityId: input.strategicPriorityIds[0],
+        strategicPriorityIds: input.strategicPriorityIds,
+        requestedBudget: input.requestedBudget,
+        status: 'Propuesta',
+        createdBy: currentUser.username,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await db.put(doc);
+      await reloadAllDocs();
+      showToast('Propuesta enviada a Mayordomía', 'success');
+    },
+    [db, currentUser, currentDepartment, reloadAllDocs, showToast]
+  );
+
+  const updateActivity = useCallback(
+    async (activityId: string, input: ActivityFormInput) => {
+      if (!db) return;
+      const existing = await db.get<ActivityDoc>(activityId);
+      const endDate =
+        input.requestedEndDate && input.requestedEndDate > input.requestedDate
+          ? input.requestedEndDate
+          : undefined;
+      const updated: ActivityDoc = {
+        ...existing,
+        title: input.title.trim(),
+        description: input.description.trim(),
+        requestedDate: input.requestedDate,
+        requestedEndDate: endDate,
+        timeSlot: input.timeSlot,
+        startTime: input.allDay ? undefined : input.startTime,
+        endTime: input.allDay ? undefined : input.endTime,
+        allDay: Boolean(input.allDay),
+        space: input.spaces.join(', '),
+        spaces: input.spaces,
+        strategicPriorityId: input.strategicPriorityIds[0],
+        strategicPriorityIds: input.strategicPriorityIds,
+        requestedBudget: input.requestedBudget,
+        updatedAt: new Date().toISOString(),
+      };
+      await db.put(updated);
+      await reloadAllDocs();
+      showToast('Propuesta actualizada', 'success');
+    },
+    [db, reloadAllDocs, showToast]
+  );
+
+  const cancelActivity = useCallback(
+    async (activityId: string) => {
+      if (!db) return;
+      const existing = await db.get<ActivityDoc>(activityId);
+      await db.put({
+        ...existing,
+        status: 'Cancelada',
+        updatedAt: new Date().toISOString(),
+      });
+      await reloadAllDocs();
+      showToast('Actividad cancelada', 'success');
+    },
+    [db, reloadAllDocs, showToast]
+  );
+
+  const proposeTeamMember = useCallback(
+    async (input: { fullName: string; dni: string; roleTitle: string }) => {
+      if (!db || !currentUser || !currentDepartment) return;
+      const now = new Date().toISOString();
+      const doc: TeamMemberDoc = {
+        _id: `team_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        type: 'team_member',
+        departmentId: currentDepartment._id,
+        fullName: input.fullName.trim(),
+        dni: input.dni.trim(),
+        roleTitle: input.roleTitle.trim(),
+        status: 'Propuesto',
+        proposedBy: currentUser.username,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await db.put(doc);
+      await reloadAllDocs();
+      showToast('Miembro propuesto para aprobación', 'success');
+    },
+    [db, currentUser, currentDepartment, reloadAllDocs, showToast]
+  );
+
+  return (
+    <MiaContext.Provider
+      value={{
+        db,
+        ready,
+        users,
+        departments,
+        activities,
+        teamMembers,
+        spiritualReminders,
+        actionUnits,
+        spaces,
+        strategicPriorities,
+        currentUser,
+        currentDepartment,
+        syncStatus,
+        syncError,
+        isRemoteLocked,
+        toasts,
+        showToast,
+        triggerSync,
+        loginStep1Lookup,
+        loginStep2Verify,
+        completeUserProfile,
+        logout,
+        proposeActivity,
+        updateActivity,
+        cancelActivity,
+        proposeTeamMember,
+        reloadAllDocs,
+      }}
+    >
+      {children}
+    </MiaContext.Provider>
+  );
+};
+
+export function useMia(): MiaContextValue {
+  const ctx = useContext(MiaContext);
+  if (!ctx) throw new Error('useMia must be used within MiaProvider');
+  return ctx;
+}

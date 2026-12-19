@@ -1,0 +1,182 @@
+import React, { useState } from 'react';
+import { useMia } from '../context/MiaContext';
+import { UI_LABELS } from '../constants/app';
+import type { TeamMemberStatus } from '../types/mia';
+import { getInitials } from '../utils/conflicts';
+import { Icon } from '../components/Icon';
+import { SectionHeader } from '../components/SectionHeader';
+import { FilterTabs } from '../components/FilterTabs';
+import { StatusIcon } from '../components/StatusIcon';
+import { BottomSheet } from '../components/BottomSheet';
+import { DniInput } from '../components/DniInput';
+
+type TeamFilter = 'Todos' | 'Aprobado' | 'Propuesto';
+
+function isProposedStatus(status: TeamMemberStatus): boolean {
+  return status === 'Propuesto' || status === 'En Junta';
+}
+
+export const TeamView: React.FC = () => {
+  const { currentDepartment, teamMembers, proposeTeamMember } = useMia();
+  const [filter, setFilter] = useState<TeamFilter>('Todos');
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [dni, setDni] = useState('');
+  const [roleTitle, setRoleTitle] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  if (!currentDepartment) return null;
+
+  const myTeam = teamMembers.filter((m) => m.departmentId === currentDepartment._id);
+  const approvedCount = myTeam.filter((m) => m.status === 'Aprobado').length;
+  const pendingCount = myTeam.filter((m) => isProposedStatus(m.status)).length;
+
+  const visible =
+    filter === 'Todos'
+      ? myTeam
+      : filter === 'Propuesto'
+        ? myTeam.filter((m) => isProposedStatus(m.status))
+        : myTeam.filter((m) => m.status === filter);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fullName.trim() || dni.length !== 8 || !roleTitle.trim()) return;
+    setSaving(true);
+    try {
+      await proposeTeamMember({ fullName, dni, roleTitle });
+      setFullName('');
+      setDni('');
+      setRoleTitle('');
+      setIsModalOpen(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-gutter-md">
+      <SectionHeader
+        title="Ministerio"
+        subtitle={
+          <span className="inline-flex items-center gap-1.5 flex-wrap">
+            <span>Equipo de trabajo: {approvedCount}</span>
+            <Icon name="check_circle" className="text-[15px] text-success" />
+            <span>, {pendingCount}</span>
+            <Icon name="schedule" className="text-[15px] text-warning" />
+          </span>
+        }
+        action={{
+          label: UI_LABELS.propose,
+          icon: 'person_add',
+          onClick: () => setIsModalOpen(true),
+        }}
+      />
+
+      <FilterTabs
+        tabs={[
+          { key: 'Todos' as TeamFilter, label: `Todos (${myTeam.length})` },
+          { key: 'Aprobado' as TeamFilter, label: `Aprobados (${approvedCount})`, icon: 'check_circle' },
+          { key: 'Propuesto' as TeamFilter, label: `Propuestos (${pendingCount})`, icon: 'schedule' },
+        ]}
+        activeKey={filter}
+        onChange={setFilter}
+        ariaLabel="Estados de miembros"
+      />
+
+      <section className="flex flex-col gap-gutter-sm">
+        {visible.length === 0 ? (
+          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg text-center">
+            <p className="font-body text-body-md text-light-on-surface-variant">
+              No hay miembros en esta categoría.
+            </p>
+          </div>
+        ) : (
+          visible.map((member) => {
+            const statusLabel =
+              member.status === 'Aprobado'
+                ? 'Aprobado'
+                : member.status === 'Rechazado'
+                  ? 'Rechazado'
+                  : 'Propuesto';
+            const statusStyle =
+              member.status === 'Aprobado'
+                ? { cls: 'bg-success-container text-on-success-container', icon: 'check_circle' }
+                : member.status === 'Rechazado'
+                  ? { cls: 'bg-light-error-container text-light-on-error-container', icon: 'cancel' }
+                  : { cls: 'bg-warning-container text-on-warning-container', icon: 'schedule' };
+
+            return (
+              <article
+                key={member._id}
+                className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex items-center gap-gutter-sm"
+              >
+                <div className="w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface flex items-center justify-center font-headline text-label-md shrink-0">
+                  {getInitials(member.fullName)}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-title text-title-md text-light-on-surface leading-snug">
+                    <StatusIcon icon={statusStyle.icon} badgeClass={statusStyle.cls} label={statusLabel} />
+                    {member.fullName}
+                  </h2>
+                  <p className="font-body text-body-sm text-light-on-surface-variant truncate">{member.roleTitle}</p>
+                  {member.dni && (
+                    <p className="font-mono text-mono-sm text-light-outline tabular-nums">DNI: {member.dni}</p>
+                  )}
+                </div>
+              </article>
+            );
+          })
+        )}
+      </section>
+
+      <BottomSheet
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Proponer miembro"
+      >
+        <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-light-on-surface-variant">Nombre completo del hermano</span>
+            <input
+              type="text"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="Ej. Mateo Vargas"
+              required
+              className="w-full rounded-md border border-light-outline-variant px-3 py-2.5 text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+            />
+          </label>
+
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-light-on-surface-variant">Número de DNI</span>
+            <DniInput value={dni} onChange={setDni} />
+            <span className="font-body text-body-sm text-light-outline">
+              Requerido para ubicar al hermano en Secretaría y Tesorería.
+            </span>
+          </label>
+
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-light-on-surface-variant">Cargo o responsabilidad</span>
+            <input
+              type="text"
+              value={roleTitle}
+              onChange={(e) => setRoleTitle(e.target.value)}
+              placeholder="Ej. Coordinador de Música"
+              required
+              className="w-full rounded-md border border-light-outline-variant px-3 py-2.5 text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+            />
+          </label>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full inline-flex items-center justify-center gap-gutter-sm py-3 rounded-md bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors font-label text-label-lg disabled:opacity-50"
+          >
+            <Icon name="send" className="text-[18px]" />
+            <span>{saving ? 'Enviando...' : UI_LABELS.sendProposal}</span>
+          </button>
+        </form>
+      </BottomSheet>
+    </div>
+  );
+};
