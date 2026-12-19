@@ -26,10 +26,19 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigateTab, onOpenPropose
   const totalApproved = activeActivities
     .filter((a) => a.status === 'Aprobada' || a.status === 'Completada')
     .reduce((sum, a) => sum + (a.approvedBudget ?? a.requestedBudget ?? 0), 0);
+  const totalCommitted = activeActivities.reduce(
+    (sum, a) =>
+      sum +
+      (a.status === 'Aprobada' || a.status === 'Completada'
+        ? (a.approvedBudget ?? a.requestedBudget ?? 0)
+        : (a.requestedBudget || 0)),
+    0
+  );
 
   const maxBudget = currentDepartment.maxBudget || 0;
-  const remaining = Math.max(0, maxBudget - totalApproved);
-  const approvedPct = maxBudget > 0 ? Math.min(100, Math.round((totalApproved / maxBudget) * 100)) : 0;
+  const remaining = maxBudget - totalCommitted;
+  const isOverBudget = maxBudget > 0 && remaining < 0;
+  const committedPct = maxBudget > 0 ? Math.round((totalCommitted / maxBudget) * 100) : 0;
 
   const conflictCount = activeActivities.filter(
     (a) => findActivityConflicts(a, activities).length > 0
@@ -105,14 +114,24 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigateTab, onOpenPropose
 
         <div className="w-full h-2.5 rounded-full bg-light-primary-container overflow-hidden">
           <div
-            className="h-full rounded-full bg-violeta-check transition-all duration-300"
-            style={{ width: `${approvedPct}%` }}
+            className={`h-full rounded-full transition-all duration-300 ${
+              isOverBudget ? 'bg-rose-500' : 'bg-violeta-check'
+            }`}
+            style={{ width: `${Math.min(100, committedPct)}%` }}
           />
         </div>
 
         <div className="flex items-center justify-between font-label text-label-sm text-light-on-primary-container tabular-nums">
-          <span>{approvedPct}% aprobado</span>
-          <span>{maxBudget > 0 ? `Quedan ${formatCurrency(remaining)}` : 'Tope pendiente'}</span>
+          <span>{committedPct}% comprometido</span>
+          {maxBudget <= 0 ? (
+            <span>Tope pendiente</span>
+          ) : isOverBudget ? (
+            <span className="text-rose-300 font-semibold">
+              Déficit: -{formatCurrency(Math.abs(remaining))}
+            </span>
+          ) : (
+            <span>Quedan {formatCurrency(remaining)}</span>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-gutter-sm pt-2 border-t border-light-primary-container">

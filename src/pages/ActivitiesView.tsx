@@ -30,10 +30,15 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
 
   const myActivities = activities.filter((a) => a.departmentId === currentDepartment._id);
   const activeOnly = myActivities.filter((a) => a.status !== 'Cancelada');
-  const totalApproved = activeOnly
-    .filter((a) => a.status === 'Aprobada' || a.status === 'Completada')
-    .reduce((sum, a) => sum + (a.approvedBudget ?? a.requestedBudget ?? 0), 0);
-  const available = Math.max(0, currentDepartment.maxBudget - totalApproved);
+  const totalCommitted = activeOnly.reduce(
+    (sum, a) =>
+      sum +
+      (a.status === 'Aprobada' || a.status === 'Completada'
+        ? (a.approvedBudget ?? a.requestedBudget ?? 0)
+        : (a.requestedBudget || 0)),
+    0
+  );
+  const remaining = currentDepartment.maxBudget - totalCommitted;
 
   const tabs: { key: FilterKey; label: string; icon?: string }[] = [
     { key: 'Todas', label: `Todas (${myActivities.length})` },
@@ -51,9 +56,15 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
       <SectionHeader
         title="Actividades"
         subtitle={
-          currentDepartment.maxBudget > 0
-            ? `Disponible: ${formatCurrency(available)} de ${formatCurrency(currentDepartment.maxBudget)}`
-            : `Presupuesto: ${UI_LABELS.noBudgetCap}`
+          currentDepartment.maxBudget <= 0 ? (
+            `Presupuesto: ${UI_LABELS.noBudgetCap}`
+          ) : remaining < 0 ? (
+            <span className="text-light-error font-medium">
+              Déficit: -{formatCurrency(Math.abs(remaining))} (tope {formatCurrency(currentDepartment.maxBudget)})
+            </span>
+          ) : (
+            `Disponible: ${formatCurrency(remaining)} de ${formatCurrency(currentDepartment.maxBudget)}`
+          )
         }
         action={{
           label: UI_LABELS.propose,

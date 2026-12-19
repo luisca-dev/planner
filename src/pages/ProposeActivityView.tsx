@@ -77,6 +77,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   const parsedBudget = Math.max(0, parseFloat(budgetStr) || 0);
   const maxBudget = currentDepartment.maxBudget || 0;
   const hasBudgetCap = maxBudget > 0;
+  const availableBefore = maxBudget - currentRequestedTotal;
   const projectedTotal = currentRequestedTotal + parsedBudget;
   const remainingAfter = maxBudget - projectedTotal;
   const usedPct = hasBudgetCap ? Math.min(100, Math.round((projectedTotal / maxBudget) * 100)) : 0;
@@ -190,8 +191,16 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
         <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
           <div className="flex items-center justify-between gap-gutter-sm">
             <span className="font-label text-label-md text-light-on-surface-variant">Disponible para solicitar</span>
-            <span className={`font-mono text-title-md tabular-nums ${exceedsBudget ? 'text-light-error' : 'text-light-secondary'}`}>
-              {hasBudgetCap ? formatCurrency(Math.max(0, maxBudget - currentRequestedTotal)) : 'Sin tope'}
+            <span
+              className={`font-mono text-title-md tabular-nums ${
+                hasBudgetCap && availableBefore < 0 ? 'text-light-error' : 'text-light-secondary'
+              }`}
+            >
+              {!hasBudgetCap
+                ? 'Sin tope'
+                : availableBefore < 0
+                  ? `-${formatCurrency(Math.abs(availableBefore))}`
+                  : formatCurrency(availableBefore)}
             </span>
           </div>
           <div className="w-full h-2 rounded-full bg-light-surface-container-low overflow-hidden">
