@@ -14,6 +14,9 @@ La app debe apoyar a sostener las operaciones de la iglesia.
 1. Proponer miembros de iglesia aptos para que formen parte de su directiva y/o sean miembros de su departamento/ministerio
    - Nombre
    - Número de DNI (8 dígitos, para ubicar al hermano en Secretaría y Tesorería y confirmar su idoneidad para el cargo)
+   - Número de celular
+   - Dirección
+   - Profesión
    - Cargo/Responsabilidad
 3. Cada miembro propuesto deberá ser aprobado por la junta de iglesia (registrado en la app por **Mayordomía**)
 
@@ -80,7 +83,7 @@ La app debe apoyar a sostener las operaciones de la iglesia.
    - Cada director de departamento/ministerio debe tener un usuario para que pueda ingresar sus actividades, inventario, equipo de trabajo, etc
    - De cada hermano cuento con su nombre y apellido, y uno de dos: número de teléfono o número de DNI
    - En el login, su usuario debe ser `nombre.apellido` (en minúsculas, sin tildes ni caracteres especiales; solo se permite `ñ`) y a continuación revisar en la DB si tenemos el número de teléfono o de DNI y eso pedir en lugar de clave. De haber los 2 preferir el DNI. Para teléfonos con código de país, aceptar el ingreso con o sin código de país.
-   - Tras el 1er ingreso, solicitar completar sus datos: DNI, número de teléfono, Unidad de Acción
+   - Tras el 1er ingreso, solicitar completar sus datos: DNI, número de teléfono, Unidad de Acción, dirección y profesión
 
 2. Sincronización remota (PouchDB / CouchDB) y Modal de Configuración
    - **Arquitectura Offline-first y tiempo real:** la app lee y escribe siempre sobre PouchDB local y sincroniza en segundo plano con CouchDB (`live: true, retry: true`) para reflejar cambios en vivo y alertar conflictos de fecha/espacio cuando varios directores trabajan en simultáneo.

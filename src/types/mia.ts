@@ -28,6 +28,8 @@ export interface UserDoc extends BaseDoc {
   dni?: string;
   phone?: string;
   actionUnit?: string;
+  address?: string;
+  profession?: string;
   cargo?: string;
   area?: string;
   junta2026?: boolean;
@@ -75,6 +77,9 @@ export interface TeamMemberDoc extends BaseDoc {
   departmentId: string;
   fullName: string;
   dni?: string;
+  phone?: string;
+  address?: string;
+  profession?: string;
   roleTitle: string;
   status: TeamMemberStatus;
   proposedBy: string;

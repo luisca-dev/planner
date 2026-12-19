@@ -66,12 +66,25 @@ interface MiaContextValue {
   triggerSync: () => void;
   loginStep1Lookup: (username: string) => UserDoc | null;
   loginStep2Verify: (user: UserDoc, credential: string, mode: 'dni' | 'phone') => boolean;
-  completeUserProfile: (data: { dni: string; phone: string; actionUnit: string }) => Promise<void>;
+  completeUserProfile: (data: {
+    dni: string;
+    phone: string;
+    actionUnit: string;
+    address: string;
+    profession: string;
+  }) => Promise<void>;
   logout: () => void;
   proposeActivity: (input: ActivityFormInput) => Promise<void>;
   updateActivity: (activityId: string, input: ActivityFormInput) => Promise<void>;
   cancelActivity: (activityId: string) => Promise<void>;
-  proposeTeamMember: (input: { fullName: string; dni: string; roleTitle: string }) => Promise<void>;
+  proposeTeamMember: (input: {
+    fullName: string;
+    dni: string;
+    phone: string;
+    address: string;
+    profession: string;
+    roleTitle: string;
+  }) => Promise<void>;
   reloadAllDocs: () => Promise<void>;
 }
 
@@ -336,13 +349,21 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const completeUserProfile = useCallback(
-    async (data: { dni: string; phone: string; actionUnit: string }) => {
+    async (data: {
+      dni: string;
+      phone: string;
+      actionUnit: string;
+      address: string;
+      profession: string;
+    }) => {
       if (!db || !currentUser) return;
       const updated: UserDoc = {
         ...currentUser,
         dni: data.dni.trim(),
         phone: data.phone.trim(),
         actionUnit: data.actionUnit.trim(),
+        address: data.address.trim(),
+        profession: data.profession.trim(),
         profileCompleted: true,
         updatedAt: new Date().toISOString(),
       };
@@ -444,7 +465,14 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const proposeTeamMember = useCallback(
-    async (input: { fullName: string; dni: string; roleTitle: string }) => {
+    async (input: {
+      fullName: string;
+      dni: string;
+      phone: string;
+      address: string;
+      profession: string;
+      roleTitle: string;
+    }) => {
       if (!db || !currentUser || !currentDepartment) return;
       const now = new Date().toISOString();
       const doc: TeamMemberDoc = {
@@ -453,6 +481,9 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         departmentId: currentDepartment._id,
         fullName: input.fullName.trim(),
         dni: input.dni.trim(),
+        phone: input.phone.trim(),
+        address: input.address.trim(),
+        profession: input.profession.trim(),
         roleTitle: input.roleTitle.trim(),
         status: 'Propuesto',
         proposedBy: currentUser.username,

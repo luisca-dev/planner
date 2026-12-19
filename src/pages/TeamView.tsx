@@ -22,6 +22,9 @@ export const TeamView: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [fullName, setFullName] = useState('');
   const [dni, setDni] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [profession, setProfession] = useState('');
   const [roleTitle, setRoleTitle] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -40,12 +43,24 @@ export const TeamView: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || dni.length !== 8 || !roleTitle.trim()) return;
+    if (
+      !fullName.trim() ||
+      dni.length !== 8 ||
+      !phone.trim() ||
+      !address.trim() ||
+      !profession.trim() ||
+      !roleTitle.trim()
+    ) {
+      return;
+    }
     setSaving(true);
     try {
-      await proposeTeamMember({ fullName, dni, roleTitle });
+      await proposeTeamMember({ fullName, dni, phone, address, profession, roleTitle });
       setFullName('');
       setDni('');
+      setPhone('');
+      setAddress('');
+      setProfession('');
       setRoleTitle('');
       setIsModalOpen(false);
     } finally {
@@ -119,8 +134,12 @@ export const TeamView: React.FC = () => {
                     {member.fullName}
                   </h2>
                   <p className="font-body text-body-sm text-light-on-surface-variant truncate">{member.roleTitle}</p>
-                  {member.dni && (
-                    <p className="font-mono text-mono-sm text-light-outline tabular-nums">DNI: {member.dni}</p>
+                  {(member.dni || member.phone) && (
+                    <p className="font-mono text-mono-sm text-light-outline tabular-nums truncate">
+                      {[member.dni ? `DNI: ${member.dni}` : '', member.phone ? `Cel: ${member.phone}` : '']
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
                   )}
                 </div>
               </article>
@@ -153,6 +172,43 @@ export const TeamView: React.FC = () => {
             <span className="font-body text-body-sm text-light-outline">
               Requerido para ubicar al hermano en Secretaría y Tesorería.
             </span>
+          </label>
+
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-light-on-surface-variant">Número de celular</span>
+            <input
+              type="tel"
+              inputMode="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="Ej. 987654321"
+              required
+              className="w-full rounded-md border border-light-outline-variant px-3 py-2.5 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+            />
+          </label>
+
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-light-on-surface-variant">Dirección</span>
+            <input
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="Ej. Av. Larco 420, Trujillo"
+              required
+              className="w-full rounded-md border border-light-outline-variant px-3 py-2.5 text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+            />
+          </label>
+
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-light-on-surface-variant">Profesión</span>
+            <input
+              type="text"
+              value={profession}
+              onChange={(e) => setProfession(e.target.value)}
+              placeholder="Ej. Docente, Ingeniero, Contador..."
+              required
+              className="w-full rounded-md border border-light-outline-variant px-3 py-2.5 text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+            />
           </label>
 
           <label className="flex flex-col gap-gutter-xs">

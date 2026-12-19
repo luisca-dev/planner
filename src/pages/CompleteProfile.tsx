@@ -18,6 +18,8 @@ export const CompleteProfile: React.FC = () => {
   const [dni, setDni] = useState(sanitizeDni(currentUser?.dni || ''));
   const [phone, setPhone] = useState(currentUser?.phone || '');
   const [actionUnit, setActionUnit] = useState(normalizeInitialUnit(currentUser?.actionUnit));
+  const [address, setAddress] = useState(currentUser?.address || '');
+  const [profession, setProfession] = useState(currentUser?.profession || '');
   const [saving, setSaving] = useState(false);
 
   if (!currentUser) return null;
@@ -26,7 +28,7 @@ export const CompleteProfile: React.FC = () => {
     e.preventDefault();
     setSaving(true);
     try {
-      await completeUserProfile({ dni, phone, actionUnit });
+      await completeUserProfile({ dni, phone, actionUnit, address, profession });
     } finally {
       setSaving(false);
     }
@@ -101,6 +103,30 @@ export const CompleteProfile: React.FC = () => {
               <span className="font-body text-body-sm text-light-outline">
                 Grupo pequeño de Escuela Sabática al que perteneces.
               </span>
+            </label>
+
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-md text-light-on-surface-variant">Dirección</span>
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Ej. Av. Larco 420, Trujillo"
+                required
+                className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-3 text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+              />
+            </label>
+
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-md text-light-on-surface-variant">Profesión</span>
+              <input
+                type="text"
+                value={profession}
+                onChange={(e) => setProfession(e.target.value)}
+                placeholder="Ej. Docente, Ingeniero, Contador..."
+                required
+                className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-3 text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+              />
             </label>
 
             <button
