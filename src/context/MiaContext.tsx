@@ -1,6 +1,33 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import PouchDB from 'pouchdb-browser';
+import PouchDBMemory from 'pouchdb-adapter-memory';
 import LZString from 'lz-string';
+
+PouchDB.plugin(PouchDBMemory);
+
+function safeGetItem(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSetItem(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function safeRemoveItem(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
+}
 import type {
   ActionUnitsDoc,
   ActivityDoc,
@@ -106,12 +133,12 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [strategicPriorities, setStrategicPriorities] = useState<StrategicPriority[]>([]);
   const [teamRoles, setTeamRoles] = useState<string[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
-    localStorage.getItem(LS_SESSION_USER)
+    safeGetItem(LS_SESSION_USER)
   );
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
   const [syncError, setSyncError] = useState<string | null>(null);
   const [isRemoteLocked, setIsRemoteLocked] = useState<boolean>(
-    () => localStorage.getItem(LS_REMOTE_DB_LOCKED) === '1'
+    () => safeGetItem(LS_REMOTE_DB_LOCKED) === '1'
   );
   const [syncTrigger, setSyncTrigger] = useState(0);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -139,8 +166,8 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const decompressedUrl = LZString.decompressFromEncodedURIComponent(dbParam);
         if (decompressedUrl && (decompressedUrl.startsWith('http://') || decompressedUrl.startsWith('https://'))) {
-          localStorage.setItem(LS_REMOTE_DB, decompressedUrl);
-          localStorage.setItem(LS_REMOTE_DB_LOCKED, '1');
+          safeSetItem(LS_REMOTE_DB, decompressedUrl);
+          safeSetItem(LS_REMOTE_DB_LOCKED, '1');
           setIsRemoteLocked(true);
           setSyncTrigger((n) => n + 1);
           showToast('¡Base de datos remota configurada automáticamente!', 'success');
@@ -153,10 +180,36 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [showToast]);
 
-  // 2. Initialize PouchDB
+  // 2. Initialize PouchDB (with automatic memory fallback for Safari Private Browsing)
   useEffect(() => {
-    const localDb = new PouchDB(DB_NAME);
-    setDb(localDb);
+    let cancelled = false;
+
+    const openDb = async () => {
+      try {
+        const idb = new PouchDB(DB_NAME);
+        await Promise.race([
+          idb.info(),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('IndexedDB timeout')), 2000)
+          ),
+        ]);
+        if (!cancelled) setDb(idb);
+      } catch (err) {
+        console.warn('IndexedDB unavailable, falling back to memory adapter:', err);
+        try {
+          const memDb = new PouchDB(DB_NAME, { adapter: 'memory' });
+          if (!cancelled) setDb(memDb);
+        } catch (memErr) {
+          console.error('Failed to open memory PouchDB:', memErr);
+          if (!cancelled) setReady(true);
+        }
+      }
+    };
+
+    openDb();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const reloadAllDocs = useCallback(async () => {
@@ -274,7 +327,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // 4. Live bidirectional CouchDB sync (ported from old branch)
   useEffect(() => {
     if (!db) return;
-    const remoteUrl = localStorage.getItem(LS_REMOTE_DB);
+    const remoteUrl = safeGetItem(LS_REMOTE_DB);
     if (!remoteUrl) {
       setSyncStatus('local');
       setSyncError(null);
@@ -341,7 +394,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (user: UserDoc, credential: string, mode: 'dni' | 'phone'): boolean => {
       if (mode === 'phone') {
         if (user.phone && matchesPhone(credential, user.phone)) {
-          localStorage.setItem(LS_SESSION_USER, user._id);
+          safeSetItem(LS_SESSION_USER, user._id);
           setCurrentUserId(user._id);
           return true;
         }
@@ -350,7 +403,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const inDigits = credential.replace(/\D/g, '');
       const expectedDigits = (user.dni || '').replace(/\D/g, '');
       if (inDigits && expectedDigits && inDigits === expectedDigits) {
-        localStorage.setItem(LS_SESSION_USER, user._id);
+        safeSetItem(LS_SESSION_USER, user._id);
         setCurrentUserId(user._id);
         return true;
       }
@@ -386,7 +439,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const logout = useCallback(() => {
-    localStorage.removeItem(LS_SESSION_USER);
+    safeRemoveItem(LS_SESSION_USER);
     setCurrentUserId(null);
   }, []);
 

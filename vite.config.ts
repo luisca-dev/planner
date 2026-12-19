@@ -9,6 +9,10 @@ export default defineConfig({
   resolve: {
     alias: {
       events: 'events',
+      util: 'util',
+      assert: 'assert',
+      stream: 'stream-browserify',
+      buffer: 'buffer',
     },
   },
   server: {
