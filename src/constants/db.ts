@@ -11,6 +11,7 @@ export const DB_NAME = 'mia_planner_db';
 export const ACTION_UNITS_DOC_ID = 'config_action_units';
 export const SPACES_DOC_ID = 'config_spaces';
 export const STRATEGIC_PRIORITIES_DOC_ID = 'config_strategic_priorities';
+export const TEAM_ROLES_DOC_ID = 'config_team_roles';
 export const EXTERNAL_SPACE = 'Lugar externo';
 
 export const LS_REMOTE_DB = 'mia_remote_db';

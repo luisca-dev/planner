@@ -47,7 +47,9 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigateTab, onOpenPropose
             Hola, {currentUser.fullName}
           </h1>
           <p className="font-body text-body-sm text-light-on-surface-variant">
-            {currentUser.cargo || currentDepartment.name} · Año {currentDepartment.year}
+            {currentUser.ministerio
+              ? `${currentUser.cargo || 'Director'} · ${currentUser.ministerio} · Año ${currentDepartment.year}`
+              : `${currentUser.cargo || currentDepartment.name} · Año ${currentDepartment.year}`}
           </p>
         </div>
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-sm shrink-0">

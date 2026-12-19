@@ -18,7 +18,7 @@ La app debe apoyar a sostener las operaciones de la iglesia.
    - Dirección
    - Profesión
    - Cargo/Responsabilidad
-3. Cada miembro propuesto deberá ser aprobado por la junta de iglesia (registrado en la app por **Mayordomía**)
+2. Cada miembro propuesto y cada usuario aprobado deberá ser aprobado por la junta de iglesia (registrado en la app por **Mayordomía**), guardando obligatoriamente su estado (`Aprobado`) y el **voto o junta con que se aprobó** (ej. `Junta Administrativa 2026 — 21 de Noviembre`).
 
 ### Planificación y seguimiento de Actividades
 

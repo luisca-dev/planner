@@ -11,6 +11,7 @@ import type {
   StrategicPriority,
   SyncStatus,
   TeamMemberDoc,
+  TeamRolesDoc,
   ToastMessage,
   UserDoc,
 } from '../types/mia';
@@ -22,6 +23,7 @@ import {
   LS_SESSION_USER,
   SPACES_DOC_ID,
   STRATEGIC_PRIORITIES_DOC_ID,
+  TEAM_ROLES_DOC_ID,
   TOAST_TIMEOUT_MS,
 } from '../constants/db';
 import {
@@ -56,6 +58,7 @@ interface MiaContextValue {
   actionUnits: string[];
   spaces: string[];
   strategicPriorities: StrategicPriority[];
+  teamRoles: string[];
   currentUser: UserDoc | null;
   currentDepartment: DepartmentDoc | null;
   syncStatus: SyncStatus;
@@ -101,6 +104,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [actionUnits, setActionUnits] = useState<string[]>([]);
   const [spaces, setSpaces] = useState<string[]>([]);
   const [strategicPriorities, setStrategicPriorities] = useState<StrategicPriority[]>([]);
+  const [teamRoles, setTeamRoles] = useState<string[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
     localStorage.getItem(LS_SESSION_USER)
   );
@@ -170,6 +174,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let nextUnits: string[] | null = null;
     let nextSpaces: string[] | null = null;
     let nextPriorities: StrategicPriority[] | null = null;
+    let nextTeamRoles: string[] | null = null;
 
     for (const d of docs) {
       if (d.type === 'user') nextUsers.push(d as unknown as UserDoc);
@@ -194,6 +199,11 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (Array.isArray(prioDoc.priorities) && prioDoc.priorities.length > 0) {
           nextPriorities = prioDoc.priorities;
         }
+      } else if (d._id === TEAM_ROLES_DOC_ID || d.type === 'team_roles') {
+        const rolesDoc = d as unknown as TeamRolesDoc;
+        if (Array.isArray(rolesDoc.roles) && rolesDoc.roles.length > 0) {
+          nextTeamRoles = rolesDoc.roles;
+        }
       }
     }
 
@@ -208,6 +218,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActionUnits(nextUnits ?? []);
     setSpaces(nextSpaces ?? []);
     setStrategicPriorities(nextPriorities ?? []);
+    setTeamRoles(nextTeamRoles ?? []);
   }, [db]);
 
   // 3. Initial load + optional local seed + live changes listener
@@ -510,6 +521,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         actionUnits,
         spaces,
         strategicPriorities,
+        teamRoles,
         currentUser,
         currentDepartment,
         syncStatus,

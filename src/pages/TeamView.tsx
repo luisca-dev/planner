@@ -17,7 +17,7 @@ function isProposedStatus(status: TeamMemberStatus): boolean {
 }
 
 export const TeamView: React.FC = () => {
-  const { currentDepartment, teamMembers, proposeTeamMember } = useMia();
+  const { currentDepartment, teamMembers, teamRoles, proposeTeamMember } = useMia();
   const [filter, setFilter] = useState<TeamFilter>('Todos');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [fullName, setFullName] = useState('');
@@ -141,6 +141,11 @@ export const TeamView: React.FC = () => {
                         .join(' · ')}
                     </p>
                   )}
+                  {member.status === 'Aprobado' && member.approvalVote && (
+                    <p className="font-body text-label-sm text-success truncate">
+                      {member.approvalVote}
+                    </p>
+                  )}
                 </div>
               </article>
             );
@@ -213,14 +218,22 @@ export const TeamView: React.FC = () => {
 
           <label className="flex flex-col gap-gutter-xs">
             <span className="font-label text-label-md text-light-on-surface-variant">Cargo o responsabilidad</span>
-            <input
-              type="text"
+            <select
               value={roleTitle}
               onChange={(e) => setRoleTitle(e.target.value)}
-              placeholder="Ej. Coordinador de Música"
               required
-              className="w-full rounded-md border border-light-outline-variant px-3 py-2.5 text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-            />
+              disabled={teamRoles.length === 0}
+              className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none disabled:opacity-60"
+            >
+              <option value="" disabled>
+                {teamRoles.length === 0 ? 'Sin cargos cargados en la DB' : 'Selecciona un cargo'}
+              </option>
+              {teamRoles.map((role) => (
+                <option key={role} value={role}>
+                  {role}
+                </option>
+              ))}
+            </select>
           </label>
 
           <button

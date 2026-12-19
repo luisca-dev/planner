@@ -14,7 +14,7 @@ export type UserRole = 'director' | 'mayordomia' | 'tesoreria';
 export interface BaseDoc {
   _id: string;
   _rev?: string;
-  type: 'user' | 'department' | 'activity' | 'team_member' | 'inventory_item' | 'action_units' | 'spiritual_reminder' | 'spaces' | 'strategic_priorities';
+  type: 'user' | 'department' | 'activity' | 'team_member' | 'inventory_item' | 'action_units' | 'spiritual_reminder' | 'spaces' | 'strategic_priorities' | 'team_roles';
   createdAt: string;
   updatedAt: string;
 }
@@ -31,8 +31,10 @@ export interface UserDoc extends BaseDoc {
   address?: string;
   profession?: string;
   cargo?: string;
+  ministerio?: string;
   area?: string;
-  junta2026?: boolean;
+  status?: TeamMemberStatus;
+  approvalVote?: string;
   mismoCargo2026?: boolean;
   sexo?: 'M' | 'F';
   profileCompleted: boolean;
@@ -82,6 +84,7 @@ export interface TeamMemberDoc extends BaseDoc {
   profession?: string;
   roleTitle: string;
   status: TeamMemberStatus;
+  approvalVote?: string;
   proposedBy: string;
 }
 
@@ -142,6 +145,12 @@ export interface StrategicPrioritiesDoc extends BaseDoc {
   type: 'strategic_priorities';
   period: string;
   priorities: StrategicPriority[];
+}
+
+export interface TeamRolesDoc extends BaseDoc {
+  _id: 'config_team_roles';
+  type: 'team_roles';
+  roles: string[];
 }
 
 export interface ToastMessage {

@@ -22,7 +22,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenSettings }) => {
             {APP_BRAND.shortName}
           </span>
           <span className="font-label text-label-sm text-light-on-primary-container truncate">
-            {currentDepartment?.name || 'Director de Ministerio'}
+            {currentUser?.ministerio || currentUser?.cargo || currentDepartment?.name || ''}
           </span>
         </div>
       </div>
