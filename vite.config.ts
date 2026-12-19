@@ -11,4 +11,10 @@ export default defineConfig({
       events: 'events',
     },
   },
+  server: {
+    allowedHosts: true,
+  },
+  preview: {
+    allowedHosts: true,
+  },
 });
