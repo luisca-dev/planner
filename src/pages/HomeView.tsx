@@ -224,7 +224,11 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigateTab, onOpenPropose
 
                   {hasConflict ? (
                     <p className="font-body text-body-sm text-light-error">
-                      Solapamiento con {conflicts.map((c) => `${c.departmentName} (${getSharedConflictSpaces(act, c).join(', ')})`).join('; ')}.
+                      Solapamiento con{' '}
+                      {conflicts
+                        .map((c) => `${c.departmentName} (${getSharedConflictSpaces(act, c).join(', ')} · ${c.timeSlot})`)
+                        .join('; ')}
+                      .
                     </p>
                   ) : (
                     <p className="font-mono text-mono-sm text-light-outline tabular-nums">

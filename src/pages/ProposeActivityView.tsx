@@ -399,9 +399,12 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
                 <span className="font-label text-label-md">Posible solapamiento de horario</span>
                 <p className="font-body text-body-sm">
                   {liveConflicts
-                    .map((c) => `${c.departmentName} (${c.title} · ${getSharedConflictSpaces(candidate, c).join(', ')})`)
+                    .map(
+                      (c) =>
+                        `${c.departmentName} (${c.title} · ${getSharedConflictSpaces(candidate, c).join(', ')} · ${c.timeSlot})`
+                    )
                     .join('; ')}{' '}
-                  ya solicitó ese espacio para {formatDateRange(requestedDate, requestedEndDate)}. Mayordomía podrá ajustar la fecha al aprobar.
+                  ya solicitó ese espacio para {formatDateRange(requestedDate, requestedEndDate)}. Mayordomía podría ajustar la fecha antes de aprobar.
                 </p>
               </div>
             </div>
