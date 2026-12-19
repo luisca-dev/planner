@@ -22,7 +22,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 ${zIndexClass} max-w-[390px] mx-auto bg-deep-obsidian/60 flex items-end`}
+      className={`fixed inset-0 ${zIndexClass} w-full sm:max-w-md sm:mx-auto bg-deep-obsidian/60 flex items-end`}
       onClick={onClose}
     >
       <div

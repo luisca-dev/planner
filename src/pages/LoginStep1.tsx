@@ -28,7 +28,7 @@ export const LoginStep1: React.FC<LoginStep1Props> = ({ onUserFound, onOpenSetti
   };
 
   return (
-    <div className="min-h-screen max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between">
+    <div className="min-h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col justify-between">
       <div className="bg-deep-obsidian text-blanco-puro px-page-margin pt-8 pb-7 rounded-b-xl flex flex-col gap-gutter-md">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-gutter-sm">

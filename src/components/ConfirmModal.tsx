@@ -25,7 +25,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 max-w-[390px] mx-auto bg-deep-obsidian/60 flex items-center justify-center p-page-margin">
+    <div className="fixed inset-0 z-50 w-full sm:max-w-md sm:mx-auto bg-deep-obsidian/60 flex items-center justify-center p-page-margin">
       <div className="w-full bg-light-surface-container-lowest rounded-xl p-gutter-lg flex flex-col gap-gutter-md shadow-xl animate-slide-up">
         <div className="flex items-start gap-gutter-sm">
           <div

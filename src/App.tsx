@@ -25,7 +25,7 @@ function MiaAppShell() {
 
   if (!ready) {
     return (
-      <div className="min-h-screen max-w-[390px] mx-auto bg-light-surface flex items-center justify-center">
+      <div className="h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex items-center justify-center">
         <p className="font-body text-body-md text-light-on-surface-variant">
           Cargando {APP_BRAND.shortName}...
         </p>
@@ -58,9 +58,9 @@ function MiaAppShell() {
     );
   } else {
     content = (
-      <div className="min-h-screen max-w-[390px] mx-auto bg-light-surface flex flex-col relative">
+      <div className="h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden relative">
         <AppHeader onOpenSettings={() => setIsSettingsOpen(true)} />
-        <main className="flex-1 px-page-margin pt-gutter-md pb-28">
+        <main className="flex-1 overflow-y-auto overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
           {activeTab === 'home' && (
             <HomeView
               onNavigateTab={setActiveTab}

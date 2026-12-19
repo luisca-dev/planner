@@ -165,7 +165,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen max-w-[390px] mx-auto bg-light-surface flex flex-col">
+    <div className="h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden">
       <header className="sticky top-0 z-20 bg-deep-obsidian text-blanco-puro px-page-margin py-3.5 flex items-center gap-gutter-sm">
         <button
           type="button"
@@ -185,7 +185,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 px-page-margin pt-gutter-md pb-gutter-xl flex flex-col gap-gutter-lg">
+      <main className="flex-1 overflow-y-auto overscroll-contain px-page-margin pt-gutter-md pb-gutter-xl flex flex-col gap-gutter-lg">
         {/* Control de Tope Presupuestario Anual */}
         <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
           <div className="flex items-center justify-between gap-gutter-sm">

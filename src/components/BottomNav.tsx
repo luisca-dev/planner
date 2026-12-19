@@ -19,7 +19,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChangeTab }) 
   return (
     <nav
       aria-label="Navegación principal"
-      className="fixed bottom-0 left-0 right-0 max-w-[390px] mx-auto bg-light-surface-container-lowest border-t border-light-outline-variant z-30 px-gutter-sm py-2 grid grid-cols-4"
+      className="shrink-0 w-full bg-light-surface-container-lowest border-t border-light-outline-variant z-30 px-gutter-sm pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-4"
     >
       {items.map((item) => {
         const active = activeTab === item.id;

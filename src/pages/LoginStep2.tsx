@@ -34,7 +34,7 @@ export const LoginStep2: React.FC<LoginStep2Props> = ({ user, onBack }) => {
   };
 
   return (
-    <div className="min-h-screen max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between">
+    <div className="min-h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col justify-between">
       <div className="bg-deep-obsidian text-blanco-puro px-page-margin py-5 rounded-b-xl flex items-center gap-gutter-sm">
         <MiaLogo size={26} />
         <div>

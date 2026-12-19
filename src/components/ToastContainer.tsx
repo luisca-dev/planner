@@ -8,7 +8,7 @@ export const ToastContainer: React.FC = () => {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-20 left-0 right-0 z-50 max-w-[390px] mx-auto px-page-margin flex flex-col gap-2 pointer-events-none">
+    <div className="fixed bottom-20 left-0 right-0 z-50 w-full sm:max-w-md sm:mx-auto px-page-margin flex flex-col gap-2 pointer-events-none">
       {toasts.map((toast) => {
         const style =
           toast.type === 'error'
