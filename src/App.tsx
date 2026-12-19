@@ -60,7 +60,7 @@ function MiaAppShell() {
     content = (
       <div className="h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden relative">
         <AppHeader onOpenSettings={() => setIsSettingsOpen(true)} />
-        <main className="flex-1 overflow-y-auto overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
           {activeTab === 'home' && (
             <HomeView
               onNavigateTab={setActiveTab}

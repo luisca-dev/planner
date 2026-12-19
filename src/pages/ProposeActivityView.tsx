@@ -185,7 +185,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto overscroll-contain px-page-margin pt-gutter-md pb-gutter-xl flex flex-col gap-gutter-lg">
+      <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-page-margin pt-gutter-md pb-gutter-xl flex flex-col gap-gutter-lg">
         {/* Control de Tope Presupuestario Anual */}
         <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
           <div className="flex items-center justify-between gap-gutter-sm">
@@ -246,7 +246,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
                       style={{ backgroundColor: prio.color }}
                       className={`relative overflow-hidden rounded-md p-3 text-left text-blanco-puro transition-all ${
                         selected
-                          ? 'ring-2 ring-offset-2 ring-deep-obsidian scale-[1.01] shadow-md'
+                          ? 'ring-2 ring-offset-1 ring-deep-obsidian shadow-md'
                           : 'opacity-85 hover:opacity-100'
                       }`}
                     >
@@ -278,7 +278,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-gutter-sm">
-            <div className="flex flex-col gap-gutter-xs">
+            <div className="min-w-0 flex flex-col gap-gutter-xs">
               <span className="font-label text-label-md text-light-on-surface-variant">Fecha inicio</span>
               <DatePicker
                 value={requestedDate}
@@ -287,7 +287,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
               />
             </div>
 
-            <div className="flex flex-col gap-gutter-xs">
+            <div className="min-w-0 flex flex-col gap-gutter-xs">
               <span className="font-label text-label-md text-light-on-surface-variant">Fecha fin</span>
               <DatePicker
                 value={requestedEndDate}
@@ -321,24 +321,24 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
 
             {!allDay && (
               <div className="grid grid-cols-2 gap-gutter-sm">
-                <label className="flex flex-col gap-1">
+                <label className="min-w-0 flex flex-col gap-1">
                   <span className="font-label text-label-sm text-light-outline">Hora inicio</span>
                   <input
                     type="time"
                     value={startTime}
                     onChange={(e) => setStartTime(e.target.value)}
                     required={!allDay}
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                    className="w-full min-w-0 max-w-full box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-2.5 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
                   />
                 </label>
-                <label className="flex flex-col gap-1">
+                <label className="min-w-0 flex flex-col gap-1">
                   <span className="font-label text-label-sm text-light-outline">Hora fin</span>
                   <input
                     type="time"
                     value={endTime}
                     onChange={(e) => setEndTime(e.target.value)}
                     required={!allDay}
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                    className="w-full min-w-0 max-w-full box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-2.5 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
                   />
                 </label>
               </div>
