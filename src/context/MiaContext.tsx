@@ -569,6 +569,9 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         strategicPriorityId: input.strategicPriorityIds[0],
         strategicPriorityIds: input.strategicPriorityIds,
         requestedBudget: input.requestedBudget,
+        approvedDate: undefined,
+        approvedEndDate: undefined,
+        approvedBudget: undefined,
         status: existing.status === 'Observada' ? 'Propuesta' : existing.status,
         updatedAt: new Date().toISOString(),
       };

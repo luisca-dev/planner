@@ -95,16 +95,20 @@ function parseTimeRangeMinutes(
 }
 
 export function getEffectiveDate(
-  activity: Pick<ActivityCandidate, 'requestedDate' | 'approvedDate'>
+  activity: Pick<ActivityCandidate, 'requestedDate' | 'approvedDate' | 'status'>
 ): string {
-  return activity.approvedDate || activity.requestedDate;
+  const isApproved = activity.status === 'Aprobada' || activity.status === 'Completada';
+  return (isApproved ? activity.approvedDate : undefined) || activity.requestedDate;
 }
 
 export function getEffectiveDateRange(
-  activity: Pick<ActivityCandidate, 'requestedDate' | 'requestedEndDate' | 'approvedDate' | 'approvedEndDate'>
+  activity: Pick<ActivityCandidate, 'requestedDate' | 'requestedEndDate' | 'approvedDate' | 'approvedEndDate' | 'status'>
 ): { start: string; end: string } {
-  const start = activity.approvedDate || activity.requestedDate;
-  const rawEnd = activity.approvedEndDate || activity.requestedEndDate || start;
+  const isApproved = activity.status === 'Aprobada' || activity.status === 'Completada';
+  const start = (isApproved ? activity.approvedDate : undefined) || activity.requestedDate;
+  const rawEnd = isApproved
+    ? (activity.approvedEndDate || (activity.approvedDate ? start : activity.requestedEndDate) || start)
+    : (activity.requestedEndDate || start);
   const end = rawEnd >= start ? rawEnd : start;
   return { start, end };
 }

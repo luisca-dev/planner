@@ -154,7 +154,11 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
                   <div className="flex items-start gap-gutter-sm p-2.5 rounded-md bg-light-error-container text-light-on-error-container">
                     <Icon name="warning" className="text-[18px] shrink-0 mt-0.5" />
                     <p className="font-body text-body-sm">
-                      Conflicto: {conflicts.map((c) => `${c.departmentName} (${getSharedConflictSpaces(act, c).join(', ')} · ${c.timeSlot})`).join('; ')} para {formatDateRange(act.approvedDate || act.requestedDate, act.approvedEndDate || act.requestedEndDate)}.
+                      Conflicto: {conflicts.map((c) => `${c.departmentName} (${getSharedConflictSpaces(act, c).join(', ')} · ${c.timeSlot})`).join('; ')} para{' '}
+                      {isApproved
+                        ? formatDateRange(act.approvedDate || act.requestedDate, act.approvedEndDate || act.requestedEndDate)
+                        : formatDateRange(act.requestedDate, act.requestedEndDate)}
+                      .
                     </p>
                   </div>
                 )}

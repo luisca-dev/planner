@@ -233,6 +233,7 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
     if (!selectedActivity) return [];
     const candidate = {
       ...selectedActivity,
+      status: 'Aprobada' as const,
       approvedDate: approvedDate || selectedActivity.requestedDate,
       approvedEndDate:
         approvedEndDate && approvedEndDate > (approvedDate || selectedActivity.requestedDate)
