@@ -71,6 +71,15 @@ export interface ActivityFormInput {
   requestedBudget: number;
 }
 
+export interface TeamMemberFormInput {
+  fullName: string;
+  dni: string;
+  phone: string;
+  address: string;
+  profession: string;
+  roleTitle: string;
+}
+
 interface MiaContextValue {
   db: PouchDB.Database | null;
   ready: boolean;
@@ -104,14 +113,8 @@ interface MiaContextValue {
   proposeActivity: (input: ActivityFormInput) => Promise<void>;
   updateActivity: (activityId: string, input: ActivityFormInput) => Promise<void>;
   cancelActivity: (activityId: string) => Promise<void>;
-  proposeTeamMember: (input: {
-    fullName: string;
-    dni: string;
-    phone: string;
-    address: string;
-    profession: string;
-    roleTitle: string;
-  }) => Promise<void>;
+  proposeTeamMember: (input: TeamMemberFormInput) => Promise<void>;
+  updateTeamMember: (memberId: string, input: TeamMemberFormInput) => Promise<void>;
   reloadAllDocs: () => Promise<void>;
 }
 
@@ -550,14 +553,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const proposeTeamMember = useCallback(
-    async (input: {
-      fullName: string;
-      dni: string;
-      phone: string;
-      address: string;
-      profession: string;
-      roleTitle: string;
-    }) => {
+    async (input: TeamMemberFormInput) => {
       if (!db || !currentUser || !currentDepartment) return;
       const now = new Date().toISOString();
       const doc: TeamMemberDoc = {
@@ -580,6 +576,27 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast('Miembro propuesto para aprobación', 'success');
     },
     [db, currentUser, currentDepartment, reloadAllDocs, showToast]
+  );
+
+  const updateTeamMember = useCallback(
+    async (memberId: string, input: TeamMemberFormInput) => {
+      if (!db) return;
+      const existing = await db.get<TeamMemberDoc>(memberId);
+      const updated: TeamMemberDoc = {
+        ...existing,
+        fullName: input.fullName.trim(),
+        dni: input.dni.trim(),
+        phone: input.phone.trim(),
+        address: input.address.trim(),
+        profession: input.profession.trim(),
+        roleTitle: input.roleTitle.trim(),
+        updatedAt: new Date().toISOString(),
+      };
+      await db.put(updated);
+      await reloadAllDocs();
+      showToast('Miembro propuesto actualizado', 'success');
+    },
+    [db, reloadAllDocs, showToast]
   );
 
   return (
@@ -612,6 +629,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateActivity,
         cancelActivity,
         proposeTeamMember,
+        updateTeamMember,
         reloadAllDocs,
       }}
     >

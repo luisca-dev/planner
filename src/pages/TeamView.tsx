@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useMia } from '../context/MiaContext';
 import { UI_LABELS } from '../constants/app';
-import type { TeamMemberStatus } from '../types/mia';
-import { getInitials } from '../utils/conflicts';
+import type { TeamMemberDoc, TeamMemberStatus } from '../types/mia';
+import { getInitials, sanitizeDni } from '../utils/conflicts';
 import { Icon } from '../components/Icon';
 import { SectionHeader } from '../components/SectionHeader';
 import { FilterTabs } from '../components/FilterTabs';
@@ -17,9 +17,10 @@ function isProposedStatus(status: TeamMemberStatus): boolean {
 }
 
 export const TeamView: React.FC = () => {
-  const { currentDepartment, teamMembers, teamRoles, proposeTeamMember } = useMia();
+  const { currentDepartment, teamMembers, teamRoles, proposeTeamMember, updateTeamMember } = useMia();
   const [filter, setFilter] = useState<TeamFilter>('Todos');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingMember, setEditingMember] = useState<TeamMemberDoc | null>(null);
   const [fullName, setFullName] = useState('');
   const [dni, setDni] = useState('');
   const [phone, setPhone] = useState('');
@@ -29,6 +30,33 @@ export const TeamView: React.FC = () => {
   const [saving, setSaving] = useState(false);
 
   if (!currentDepartment) return null;
+
+  const openCreateModal = () => {
+    setEditingMember(null);
+    setFullName('');
+    setDni('');
+    setPhone('');
+    setAddress('');
+    setProfession('');
+    setRoleTitle('');
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (member: TeamMemberDoc) => {
+    setEditingMember(member);
+    setFullName(member.fullName || '');
+    setDni(sanitizeDni(member.dni || ''));
+    setPhone(member.phone || '');
+    setAddress(member.address || '');
+    setProfession(member.profession || '');
+    setRoleTitle(member.roleTitle || '');
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setEditingMember(null);
+  };
 
   const myTeam = teamMembers.filter((m) => m.departmentId === currentDepartment._id);
   const approvedCount = myTeam.filter((m) => m.status === 'Aprobado').length;
@@ -55,14 +83,19 @@ export const TeamView: React.FC = () => {
     }
     setSaving(true);
     try {
-      await proposeTeamMember({ fullName, dni, phone, address, profession, roleTitle });
+      const payload = { fullName, dni, phone, address, profession, roleTitle };
+      if (editingMember) {
+        await updateTeamMember(editingMember._id, payload);
+      } else {
+        await proposeTeamMember(payload);
+      }
       setFullName('');
       setDni('');
       setPhone('');
       setAddress('');
       setProfession('');
       setRoleTitle('');
-      setIsModalOpen(false);
+      closeModal();
     } finally {
       setSaving(false);
     }
@@ -83,7 +116,7 @@ export const TeamView: React.FC = () => {
         action={{
           label: UI_LABELS.propose,
           icon: 'person_add',
-          onClick: () => setIsModalOpen(true),
+          onClick: openCreateModal,
         }}
       />
 
@@ -120,6 +153,8 @@ export const TeamView: React.FC = () => {
                   ? { cls: 'bg-light-error-container text-light-on-error-container', icon: 'cancel' }
                   : { cls: 'bg-warning-container text-on-warning-container', icon: 'schedule' };
 
+            const isEditable = isProposedStatus(member.status);
+
             return (
               <article
                 key={member._id}
@@ -147,6 +182,17 @@ export const TeamView: React.FC = () => {
                     </p>
                   )}
                 </div>
+                {isEditable && (
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(member)}
+                    aria-label={`Editar a ${member.fullName}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-light-secondary hover:bg-light-secondary-container/40 font-label text-label-sm shrink-0"
+                  >
+                    <Icon name="edit" className="text-[16px]" />
+                    <span>Editar</span>
+                  </button>
+                )}
               </article>
             );
           })
@@ -155,8 +201,8 @@ export const TeamView: React.FC = () => {
 
       <BottomSheet
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title="Proponer miembro"
+        onClose={closeModal}
+        title={editingMember ? 'Editar miembro' : 'Proponer miembro'}
       >
         <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
           <label className="flex flex-col gap-gutter-xs">
@@ -222,12 +268,15 @@ export const TeamView: React.FC = () => {
               value={roleTitle}
               onChange={(e) => setRoleTitle(e.target.value)}
               required
-              disabled={teamRoles.length === 0}
+              disabled={teamRoles.length === 0 && !roleTitle}
               className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 py-2.5 text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none disabled:opacity-60"
             >
               <option value="" disabled>
                 {teamRoles.length === 0 ? 'Sin cargos cargados en la DB' : 'Selecciona un cargo'}
               </option>
+              {roleTitle && !teamRoles.includes(roleTitle) && (
+                <option value={roleTitle}>{roleTitle}</option>
+              )}
               {teamRoles.map((role) => (
                 <option key={role} value={role}>
                   {role}
@@ -241,8 +290,14 @@ export const TeamView: React.FC = () => {
             disabled={saving}
             className="w-full inline-flex items-center justify-center gap-gutter-sm py-3 rounded-md bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors font-label text-label-lg disabled:opacity-50"
           >
-            <Icon name="send" className="text-[18px]" />
-            <span>{saving ? 'Enviando...' : UI_LABELS.sendProposal}</span>
+            <Icon name={editingMember ? 'save' : 'send'} className="text-[18px]" />
+            <span>
+              {saving
+                ? 'Guardando...'
+                : editingMember
+                  ? UI_LABELS.saveChanges
+                  : UI_LABELS.sendProposal}
+            </span>
           </button>
         </form>
       </BottomSheet>
