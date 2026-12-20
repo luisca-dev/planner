@@ -7,6 +7,7 @@ import { MiaLogo } from '../../components/MiaLogo';
 import { SyncStatusBadge } from '../../components/SyncStatusBadge';
 import { MayordomiaActivitiesDesktop } from './MayordomiaActivitiesDesktop';
 import { MayordomiaTeamDesktop } from './MayordomiaTeamDesktop';
+import { MayordomiaReportsDesktop } from './MayordomiaReportsDesktop';
 
 type DesktopSection = 'activities' | 'team' | 'reports';
 
@@ -19,6 +20,7 @@ export const MayordomiaDesktopShell: React.FC<MayordomiaDesktopShellProps> = ({
 }) => {
   const { currentUser, activities, teamMembers, syncStatus, logout } = useMia();
   const [activeSection, setActiveSection] = useState<DesktopSection>('activities');
+  const [focusActivityId, setFocusActivityId] = useState<string | null>(null);
 
   const pendingActivitiesCount = activities.filter((a) => a.status === 'Propuesta').length;
   const pendingTeamCount = teamMembers.filter(
@@ -101,9 +103,6 @@ export const MayordomiaDesktopShell: React.FC<MayordomiaDesktopShellProps> = ({
               <Icon name="bar_chart" className="text-[20px] shrink-0" />
               <span className="truncate">Reportes</span>
             </span>
-            <span className="px-2 py-0.5 rounded-full bg-white/10 text-light-on-primary-container font-label text-[10px]">
-              Diseño
-            </span>
           </button>
         </nav>
 
@@ -157,22 +156,20 @@ export const MayordomiaDesktopShell: React.FC<MayordomiaDesktopShellProps> = ({
         </header>
 
         <main className="flex-1 min-h-0 overflow-hidden">
-          {activeSection === 'activities' && <MayordomiaActivitiesDesktop />}
+          {activeSection === 'activities' && (
+            <MayordomiaActivitiesDesktop
+              initialActivityId={focusActivityId}
+              onConsumeInitialActivity={() => setFocusActivityId(null)}
+            />
+          )}
           {activeSection === 'team' && <MayordomiaTeamDesktop />}
           {activeSection === 'reports' && (
-            <div className="h-full w-full flex items-center justify-center p-8">
-              <div className="max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-8 text-center flex flex-col items-center gap-3">
-                <div className="w-12 h-12 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center">
-                  <Icon name="bar_chart" className="text-[24px]" />
-                </div>
-                <h2 className="font-headline text-title-lg text-light-on-surface">
-                  Reportes pendientes de aprobación visual
-                </h2>
-                <p className="font-body text-body-md text-light-on-surface-variant">
-                  Los 4 diseños de reportes (Presupuesto solicitado vs. aprobado, Presupuesto restante, Conflictos entre actividades e Inventario) están listos en Stitch para tu revisión antes de implementarlos.
-                </p>
-              </div>
-            </div>
+            <MayordomiaReportsDesktop
+              onResolveInCalendar={(activityId) => {
+                setFocusActivityId(activityId);
+                setActiveSection('activities');
+              }}
+            />
           )}
         </main>
       </div>

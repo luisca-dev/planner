@@ -46,7 +46,15 @@ function parseYearMonth(iso?: string): { year: number; month: number } {
   return { year: PLANNING_YEAR, month: 0 };
 }
 
-export const MayordomiaActivitiesDesktop: React.FC = () => {
+interface MayordomiaActivitiesDesktopProps {
+  initialActivityId?: string | null;
+  onConsumeInitialActivity?: () => void;
+}
+
+export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopProps> = ({
+  initialActivityId,
+  onConsumeInitialActivity,
+}) => {
   const {
     activities,
     departments,
@@ -83,6 +91,17 @@ export const MayordomiaActivitiesDesktop: React.FC = () => {
     () => activities.find((a) => a._id === selectedId) || null,
     [activities, selectedId]
   );
+
+  useEffect(() => {
+    if (!initialActivityId) return;
+    const target = activities.find((a) => a._id === initialActivityId);
+    if (!target) return;
+    const ym = parseYearMonth(getEffectiveDate(target));
+    setViewYear(ym.year);
+    setViewMonth(ym.month);
+    setSelectedId(target._id);
+    onConsumeInitialActivity?.();
+  }, [initialActivityId, activities, onConsumeInitialActivity]);
 
   useEffect(() => {
     if (!selectedActivity) {
