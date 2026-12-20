@@ -65,20 +65,27 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
 
   if (!currentDepartment) return null;
 
-  const currentRequestedTotal = activities
+  const currentCommittedTotal = activities
     .filter(
       (a) =>
         a.departmentId === currentDepartment._id &&
         a.status !== 'Cancelada' &&
         a._id !== activityToEdit?._id
     )
-    .reduce((sum, a) => sum + (a.requestedBudget || 0), 0);
+    .reduce(
+      (sum, a) =>
+        sum +
+        (a.status === 'Aprobada' || a.status === 'Completada'
+          ? (a.approvedBudget ?? a.requestedBudget ?? 0)
+          : (a.requestedBudget || 0)),
+      0
+    );
 
   const parsedBudget = Math.max(0, parseFloat(budgetStr) || 0);
   const maxBudget = currentDepartment.maxBudget || 0;
   const hasBudgetCap = maxBudget > 0;
-  const availableBefore = maxBudget - currentRequestedTotal;
-  const projectedTotal = currentRequestedTotal + parsedBudget;
+  const availableBefore = maxBudget - currentCommittedTotal;
+  const projectedTotal = currentCommittedTotal + parsedBudget;
   const remainingAfter = maxBudget - projectedTotal;
   const usedPct = hasBudgetCap ? Math.min(100, Math.round((projectedTotal / maxBudget) * 100)) : 0;
   const exceedsBudget = hasBudgetCap && remainingAfter < 0;
@@ -210,7 +217,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
             />
           </div>
           <div className="flex items-center justify-between text-light-outline font-body text-body-sm tabular-nums">
-            <span>Solicitado: {formatCurrency(currentRequestedTotal)}</span>
+            <span>Comprometido: {formatCurrency(currentCommittedTotal)}</span>
             <span>Tope: {hasBudgetCap ? formatCurrency(maxBudget) : UI_LABELS.noBudgetCap}</span>
           </div>
         </article>
@@ -447,7 +454,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
             </div>
             <span className={`font-body text-body-sm tabular-nums ${exceedsBudget ? 'text-light-error' : 'text-light-outline'}`}>
               {!hasBudgetCap
-                ? `Total solicitado acumulado: ${formatCurrency(projectedTotal)} (sin tope asignado).`
+                ? `Total comprometido acumulado: ${formatCurrency(projectedTotal)} (sin tope asignado).`
                 : exceedsBudget
                   ? `Supera el presupuesto máximo anual por ${formatCurrency(Math.abs(remainingAfter))}.`
                   : `Tras esta solicitud quedarían ${formatCurrency(remainingAfter)} disponibles.`}
