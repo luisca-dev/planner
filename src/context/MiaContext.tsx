@@ -72,6 +72,7 @@ import type {
   AcquisitionCategory,
   AcquisitionDoc,
   AcquisitionPriority,
+  AcquisitionStatus,
   ActionUnitsDoc,
   ActivityDoc,
   ActivityStatus,
@@ -149,6 +150,13 @@ export interface AcquisitionFormInput {
   priority: AcquisitionPriority;
 }
 
+export interface AcquisitionReviewInput {
+  status: AcquisitionStatus;
+  approvedCost?: number;
+  approvalVote?: string;
+  mayordomiaNote?: string;
+}
+
 interface MiaContextValue {
   db: PouchDB.Database | null;
   ready: boolean;
@@ -196,6 +204,7 @@ interface MiaContextValue {
   proposeAcquisition: (input: AcquisitionFormInput) => Promise<void>;
   updateAcquisition: (acquisitionId: string, input: AcquisitionFormInput) => Promise<void>;
   cancelAcquisition: (acquisitionId: string) => Promise<void>;
+  reviewAcquisition: (acquisitionId: string, input: AcquisitionReviewInput) => Promise<void>;
   reloadAllDocs: () => Promise<void>;
 }
 
@@ -941,6 +950,42 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [db, reloadAllDocs, showToast]
   );
 
+  const reviewAcquisition = useCallback(
+    async (acquisitionId: string, input: AcquisitionReviewInput) => {
+      if (!db) return;
+      const existing = await db.get<AcquisitionDoc>(acquisitionId);
+      const vote = input.approvalVote?.trim();
+      const note = input.mayordomiaNote?.trim();
+
+      const updated: AcquisitionDoc = {
+        ...existing,
+        status: input.status,
+        approvedCost:
+          typeof input.approvedCost === 'number' && !Number.isNaN(input.approvedCost)
+            ? Math.max(0, input.approvedCost)
+            : existing.approvedCost,
+        approvalVote:
+          input.status === 'Aprobada' || input.status === 'Comprada'
+            ? vote || existing.approvalVote
+            : vote || existing.approvalVote,
+        mayordomiaNote: note ? note : undefined,
+        updatedAt: new Date().toISOString(),
+      };
+      await db.put(updated);
+      await reloadAllDocs();
+
+      const toastByStatus: Record<AcquisitionStatus, string> = {
+        Aprobada: 'Adquisición aprobada',
+        Comprada: 'Adquisición marcada como comprada',
+        Observada: 'Adquisición observada',
+        Cancelada: 'Adquisición rechazada / cancelada',
+        Propuesta: 'Adquisición devuelta a propuesta',
+      };
+      showToast(toastByStatus[input.status] || 'Adquisición actualizada', 'success');
+    },
+    [db, reloadAllDocs, showToast]
+  );
+
   return (
     <MiaContext.Provider
       value={{
@@ -979,6 +1024,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         proposeAcquisition,
         updateAcquisition,
         cancelAcquisition,
+        reviewAcquisition,
         reloadAllDocs,
       }}
     >

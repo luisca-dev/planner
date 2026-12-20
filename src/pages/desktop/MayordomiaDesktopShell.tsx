@@ -7,9 +7,10 @@ import { MiaLogo } from '../../components/MiaLogo';
 import { SyncStatusBadge } from '../../components/SyncStatusBadge';
 import { MayordomiaActivitiesDesktop } from './MayordomiaActivitiesDesktop';
 import { MayordomiaTeamDesktop } from './MayordomiaTeamDesktop';
+import { MayordomiaAcquisitionsDesktop } from './MayordomiaAcquisitionsDesktop';
 import { MayordomiaReportsDesktop } from './MayordomiaReportsDesktop';
 
-type DesktopSection = 'activities' | 'team' | 'reports';
+type DesktopSection = 'activities' | 'team' | 'acquisitions' | 'reports';
 
 interface MayordomiaDesktopShellProps {
   onOpenSettings: () => void;
@@ -18,7 +19,7 @@ interface MayordomiaDesktopShellProps {
 export const MayordomiaDesktopShell: React.FC<MayordomiaDesktopShellProps> = ({
   onOpenSettings,
 }) => {
-  const { currentUser, activities, teamMembers, syncStatus, logout } = useMia();
+  const { currentUser, activities, teamMembers, acquisitions, syncStatus, logout } = useMia();
   const [activeSection, setActiveSection] = useState<DesktopSection>('activities');
   const [focusActivityId, setFocusActivityId] = useState<string | null>(null);
 
@@ -26,10 +27,14 @@ export const MayordomiaDesktopShell: React.FC<MayordomiaDesktopShellProps> = ({
   const pendingTeamCount = teamMembers.filter(
     (m) => m.status === 'Propuesto' || m.status === 'En Junta'
   ).length;
+  const pendingAcquisitionsCount = acquisitions.filter(
+    (a) => a.status === 'Propuesta' || a.status === 'Observada'
+  ).length;
 
   const sectionTitle: Record<DesktopSection, string> = {
     activities: 'Aprobación de Actividades — Calendario Unificado',
     team: 'Aprobación de Equipos de Trabajo',
+    acquisitions: 'Aprobación de Adquisiciones de Inventario',
     reports: 'Reportes de Mayordomía',
   };
 
@@ -86,6 +91,26 @@ export const MayordomiaDesktopShell: React.FC<MayordomiaDesktopShellProps> = ({
             {pendingTeamCount > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container font-mono text-label-sm">
                 {pendingTeamCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSection('acquisitions')}
+            className={`w-full px-3 py-2.5 rounded-md font-label text-label-md flex items-center justify-between gap-2 transition-colors ${
+              activeSection === 'acquisitions'
+                ? 'bg-light-secondary text-blanco-puro'
+                : 'text-light-on-primary-container hover:bg-white/10'
+            }`}
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Icon name="shopping_cart_checkout" className="text-[20px] shrink-0" />
+              <span className="truncate">Adquisiciones</span>
+            </span>
+            {pendingAcquisitionsCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container font-mono text-label-sm">
+                {pendingAcquisitionsCount}
               </span>
             )}
           </button>
@@ -163,6 +188,7 @@ export const MayordomiaDesktopShell: React.FC<MayordomiaDesktopShellProps> = ({
             />
           )}
           {activeSection === 'team' && <MayordomiaTeamDesktop />}
+          {activeSection === 'acquisitions' && <MayordomiaAcquisitionsDesktop />}
           {activeSection === 'reports' && (
             <MayordomiaReportsDesktop
               onResolveInCalendar={(activityId) => {
