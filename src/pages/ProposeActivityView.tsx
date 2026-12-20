@@ -459,7 +459,6 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
               type="submit"
               disabled={
                 submitting ||
-                exceedsBudget ||
                 invalidTimeRange ||
                 selectedSpaces.length === 0 ||
                 strategicPriorityIds.length === 0

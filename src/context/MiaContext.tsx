@@ -28,6 +28,7 @@ function safeRemoveItem(key: string): void {
 import type {
   ActionUnitsDoc,
   ActivityDoc,
+  ActivityStatus,
   DepartmentDoc,
   SpacesDoc,
   SpiritualReminderDoc,
@@ -35,6 +36,7 @@ import type {
   StrategicPriority,
   SyncStatus,
   TeamMemberDoc,
+  TeamMemberStatus,
   TeamRolesDoc,
   ToastMessage,
   UserDoc,
@@ -69,6 +71,15 @@ export interface ActivityFormInput {
   spaces: string[];
   strategicPriorityIds: string[];
   requestedBudget: number;
+}
+
+export interface ActivityReviewInput {
+  status: ActivityStatus;
+  approvedDate?: string;
+  approvedEndDate?: string;
+  approvedBudget?: number;
+  approvalVote?: string;
+  mayordomiaNote?: string;
 }
 
 export interface TeamMemberFormInput {
@@ -113,8 +124,14 @@ interface MiaContextValue {
   proposeActivity: (input: ActivityFormInput) => Promise<void>;
   updateActivity: (activityId: string, input: ActivityFormInput) => Promise<void>;
   cancelActivity: (activityId: string) => Promise<void>;
+  reviewActivity: (activityId: string, input: ActivityReviewInput) => Promise<void>;
   proposeTeamMember: (input: TeamMemberFormInput) => Promise<void>;
   updateTeamMember: (memberId: string, input: TeamMemberFormInput) => Promise<void>;
+  reviewTeamMembers: (
+    memberIds: string[],
+    status: TeamMemberStatus,
+    approvalVote?: string
+  ) => Promise<void>;
   reloadAllDocs: () => Promise<void>;
 }
 
@@ -552,6 +569,47 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [db, reloadAllDocs, showToast]
   );
 
+  const reviewActivity = useCallback(
+    async (activityId: string, input: ActivityReviewInput) => {
+      if (!db) return;
+      const existing = await db.get<ActivityDoc>(activityId);
+      const nextApprovedDate =
+        input.approvedDate ?? existing.approvedDate ?? (input.status === 'Aprobada' ? existing.requestedDate : undefined);
+      const nextApprovedEndDate =
+        nextApprovedDate && input.approvedEndDate && input.approvedEndDate > nextApprovedDate
+          ? input.approvedEndDate
+          : undefined;
+      const note = input.mayordomiaNote?.trim();
+      const vote = input.approvalVote?.trim();
+
+      const updated: ActivityDoc = {
+        ...existing,
+        status: input.status,
+        approvedDate: nextApprovedDate,
+        approvedEndDate: nextApprovedEndDate,
+        approvedBudget:
+          typeof input.approvedBudget === 'number' && !Number.isNaN(input.approvedBudget)
+            ? Math.max(0, input.approvedBudget)
+            : existing.approvedBudget,
+        approvalVote: input.status === 'Aprobada' ? vote || undefined : vote || existing.approvalVote,
+        mayordomiaNote: note ? note : undefined,
+        updatedAt: new Date().toISOString(),
+      };
+      await db.put(updated);
+      await reloadAllDocs();
+
+      const toastByStatus: Record<ActivityStatus, string> = {
+        Aprobada: 'Actividad aprobada',
+        Postergada: 'Actividad postergada',
+        Cancelada: 'Actividad rechazada / cancelada',
+        Completada: 'Actividad marcada como completada',
+        Propuesta: 'Actividad devuelta a propuesta',
+      };
+      showToast(toastByStatus[input.status] || 'Actividad actualizada', 'success');
+    },
+    [db, reloadAllDocs, showToast]
+  );
+
   const proposeTeamMember = useCallback(
     async (input: TeamMemberFormInput) => {
       if (!db || !currentUser || !currentDepartment) return;
@@ -599,6 +657,39 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [db, reloadAllDocs, showToast]
   );
 
+  const reviewTeamMembers = useCallback(
+    async (memberIds: string[], status: TeamMemberStatus, approvalVote?: string) => {
+      if (!db || memberIds.length === 0) return;
+      const now = new Date().toISOString();
+      const vote = approvalVote?.trim();
+      const docsToUpdate: TeamMemberDoc[] = [];
+
+      for (const memberId of memberIds) {
+        const existing = await db.get<TeamMemberDoc>(memberId);
+        docsToUpdate.push({
+          ...existing,
+          status,
+          approvalVote: status === 'Aprobado' ? vote || existing.approvalVote : vote || existing.approvalVote,
+          updatedAt: now,
+        });
+      }
+
+      if (docsToUpdate.length > 0) {
+        await db.bulkDocs(docsToUpdate);
+      }
+      await reloadAllDocs();
+      const label = memberIds.length === 1 ? '1 miembro' : `${memberIds.length} miembros`;
+      if (status === 'Aprobado') {
+        showToast(`${label} aprobado(s) con voto registrado`, 'success');
+      } else if (status === 'Rechazado') {
+        showToast(`${label} rechazado(s)`, 'warning');
+      } else {
+        showToast(`${label} actualizado(s) a ${status}`, 'success');
+      }
+    },
+    [db, reloadAllDocs, showToast]
+  );
+
   return (
     <MiaContext.Provider
       value={{
@@ -628,8 +719,10 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         proposeActivity,
         updateActivity,
         cancelActivity,
+        reviewActivity,
         proposeTeamMember,
         updateTeamMember,
+        reviewTeamMembers,
         reloadAllDocs,
       }}
     >

@@ -14,6 +14,7 @@ import { ProposeActivityView } from './pages/ProposeActivityView';
 import { TeamView } from './pages/TeamView';
 import { InventoryView } from './pages/InventoryView';
 import { SettingsModal } from './pages/SettingsModal';
+import { MayordomiaDesktopShell } from './pages/desktop/MayordomiaDesktopShell';
 
 function MiaAppShell() {
   const { ready, currentUser } = useMia();
@@ -55,6 +56,40 @@ function MiaAppShell() {
           setEditingActivity(null);
         }}
       />
+    );
+  } else if (currentUser.role === 'mayordomia') {
+    content = (
+      <>
+        <div className="hidden lg:flex h-[100dvh] w-full">
+          <MayordomiaDesktopShell onOpenSettings={() => setIsSettingsOpen(true)} />
+        </div>
+        <div className="lg:hidden h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden relative">
+          <AppHeader onOpenSettings={() => setIsSettingsOpen(true)} />
+          <main className="flex-1 overflow-y-auto overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
+            {activeTab === 'home' && (
+              <HomeView
+                onNavigateTab={setActiveTab}
+                onOpenPropose={() => {
+                  setEditingActivity(null);
+                  setIsProposeOpen(true);
+                }}
+              />
+            )}
+            {activeTab === 'team' && <TeamView />}
+            {activeTab === 'inventory' && <InventoryView />}
+            {activeTab === 'activities' && (
+              <ActivitiesView
+                onOpenPropose={() => {
+                  setEditingActivity(null);
+                  setIsProposeOpen(true);
+                }}
+                onEditActivity={(act) => setEditingActivity(act)}
+              />
+            )}
+          </main>
+          <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
+        </div>
+      </>
     );
   } else {
     content = (

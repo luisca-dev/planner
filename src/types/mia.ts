@@ -70,6 +70,7 @@ export interface ActivityDoc extends BaseDoc {
   requestedBudget: number;
   approvedBudget?: number;
   status: ActivityStatus;
+  approvalVote?: string;
   mayordomiaNote?: string;
   createdBy: string;
 }
