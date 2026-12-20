@@ -44,6 +44,7 @@ import type {
 import {
   ACTION_UNITS_DOC_ID,
   DB_NAME,
+  EXTERNAL_SPACE,
   LS_REMOTE_DB,
   LS_REMOTE_DB_LOCKED,
   LS_SESSION_USER,
@@ -69,6 +70,7 @@ export interface ActivityFormInput {
   endTime?: string;
   allDay?: boolean;
   spaces: string[];
+  externalLocation?: string;
   strategicPriorityIds: string[];
   requestedBudget: number;
 }
@@ -136,6 +138,13 @@ interface MiaContextValue {
 }
 
 const MiaContext = createContext<MiaContextValue | undefined>(undefined);
+
+function formatSpacesLabel(spacesList: string[], externalLocation?: string): string {
+  const trimmed = externalLocation?.trim();
+  return spacesList
+    .map((s) => (s === EXTERNAL_SPACE && trimmed ? `${EXTERNAL_SPACE}: ${trimmed}` : s))
+    .join(', ');
+}
 
 export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [db, setDb] = useState<PouchDB.Database | null>(null);
@@ -498,6 +507,9 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         input.requestedEndDate && input.requestedEndDate > input.requestedDate
           ? input.requestedEndDate
           : undefined;
+      const trimmedExternalLocation = input.spaces.includes(EXTERNAL_SPACE)
+        ? input.externalLocation?.trim() || undefined
+        : undefined;
       const doc: ActivityDoc = {
         _id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         type: 'activity',
@@ -511,8 +523,9 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         startTime: input.allDay ? undefined : input.startTime,
         endTime: input.allDay ? undefined : input.endTime,
         allDay: Boolean(input.allDay),
-        space: input.spaces.join(', '),
+        space: formatSpacesLabel(input.spaces, trimmedExternalLocation),
         spaces: input.spaces,
+        externalLocation: trimmedExternalLocation,
         strategicPriorityId: input.strategicPriorityIds[0],
         strategicPriorityIds: input.strategicPriorityIds,
         requestedBudget: input.requestedBudget,
@@ -536,6 +549,9 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         input.requestedEndDate && input.requestedEndDate > input.requestedDate
           ? input.requestedEndDate
           : undefined;
+      const trimmedExternalLocation = input.spaces.includes(EXTERNAL_SPACE)
+        ? input.externalLocation?.trim() || undefined
+        : undefined;
       const updated: ActivityDoc = {
         ...existing,
         title: input.title.trim(),
@@ -546,8 +562,9 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         startTime: input.allDay ? undefined : input.startTime,
         endTime: input.allDay ? undefined : input.endTime,
         allDay: Boolean(input.allDay),
-        space: input.spaces.join(', '),
+        space: formatSpacesLabel(input.spaces, trimmedExternalLocation),
         spaces: input.spaces,
+        externalLocation: trimmedExternalLocation,
         strategicPriorityId: input.strategicPriorityIds[0],
         strategicPriorityIds: input.strategicPriorityIds,
         requestedBudget: input.requestedBudget,

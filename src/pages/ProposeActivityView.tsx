@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMia } from '../context/MiaContext';
+import { EXTERNAL_SPACE } from '../constants/db';
 import {
   CURRENCY_SYMBOL,
   DEFAULT_ACTIVITY_END_TIME,
@@ -57,6 +58,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   const [endTime, setEndTime] = useState(activityToEdit?.endTime || DEFAULT_ACTIVITY_END_TIME);
   const [allDay, setAllDay] = useState(Boolean(activityToEdit?.allDay));
   const [selectedSpaces, setSelectedSpaces] = useState<string[]>(initialSpaces);
+  const [externalLocation, setExternalLocation] = useState(activityToEdit?.externalLocation || '');
   const [description, setDescription] = useState(activityToEdit?.description || '');
   const [budgetStr, setBudgetStr] = useState(
     activityToEdit ? String(activityToEdit.requestedBudget ?? 0) : '0'
@@ -101,6 +103,8 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   const timeSlot = formatTimeRange(startTime, endTime, allDay);
   const invalidTimeRange = !allDay && (!startTime || !endTime || endTime <= startTime);
   const spaceLabel = selectedSpaces.join(', ');
+  const hasExternalSpace = selectedSpaces.includes(EXTERNAL_SPACE);
+  const missingExternalLocation = hasExternalSpace && !externalLocation.trim();
 
   const toggleSpace = (sp: string) => {
     setSelectedSpaces((prev) =>
@@ -142,6 +146,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
       !requestedDate ||
       invalidTimeRange ||
       selectedSpaces.length === 0 ||
+      missingExternalLocation ||
       strategicPriorityIds.length === 0
     ) {
       return;
@@ -158,6 +163,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
         endTime,
         allDay,
         spaces: selectedSpaces,
+        externalLocation: hasExternalSpace ? externalLocation.trim() : undefined,
         strategicPriorityIds,
         requestedBudget: parsedBudget,
       };
@@ -400,6 +406,24 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
                 })}
               </div>
             )}
+            {hasExternalSpace && (
+              <label className="flex flex-col gap-gutter-xs mt-1">
+                <span className="font-label text-label-md text-light-on-surface-variant">
+                  Lugar del evento (externo)
+                </span>
+                <div className="relative flex items-center">
+                  <Icon name="location_on" className="text-light-outline text-[20px] absolute left-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={externalLocation}
+                    onChange={(e) => setExternalLocation(e.target.value)}
+                    placeholder="Ej. Parque Zonal, Campo Deportivo, Casa de familia..."
+                    required
+                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                  />
+                </div>
+              </label>
+            )}
             <span className={`font-body text-body-sm ${selectedSpaces.length === 0 ? 'text-light-error' : 'text-light-outline'}`}>
               {selectedSpaces.length === 0
                 ? 'Selecciona al menos un espacio.'
@@ -468,6 +492,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
                 submitting ||
                 invalidTimeRange ||
                 selectedSpaces.length === 0 ||
+                missingExternalLocation ||
                 strategicPriorityIds.length === 0
               }
               className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3.5 rounded-md bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors font-label text-label-lg disabled:opacity-50"

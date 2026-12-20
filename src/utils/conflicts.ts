@@ -33,7 +33,7 @@ export function getIndoorSpaces(
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean);
-  return list.filter((s) => s !== EXTERNAL_SPACE);
+  return list.filter((s) => s !== EXTERNAL_SPACE && !s.startsWith(`${EXTERNAL_SPACE}:`));
 }
 
 export function getSharedConflictSpaces(

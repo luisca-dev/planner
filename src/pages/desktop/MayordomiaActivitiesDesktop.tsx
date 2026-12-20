@@ -632,7 +632,9 @@ export const MayordomiaActivitiesDesktop: React.FC = () => {
                 <Icon name="public" className="text-[18px] text-light-outline shrink-0 mt-0.5" />
                 <div className="text-body-sm text-light-on-surface-variant">
                   <p className="font-label text-label-md text-light-on-surface">
-                    {EXTERNAL_SPACE}
+                    {selectedActivity.externalLocation
+                      ? `${EXTERNAL_SPACE}: ${selectedActivity.externalLocation}`
+                      : EXTERNAL_SPACE}
                   </p>
                   <p>No ocupa ambientes internos de la iglesia, por lo que no genera conflictos.</p>
                 </div>

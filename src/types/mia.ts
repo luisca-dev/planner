@@ -65,6 +65,7 @@ export interface ActivityDoc extends BaseDoc {
   allDay?: boolean;
   space: string;
   spaces?: string[];
+  externalLocation?: string;
   strategicPriorityId?: string;
   strategicPriorityIds?: string[];
   requestedBudget: number;
