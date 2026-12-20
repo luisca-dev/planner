@@ -67,9 +67,7 @@ export const MayordomiaActivitiesDesktop: React.FC = () => {
 
   const [viewYear, setViewYear] = useState<number>(initialYm.year);
   const [viewMonth, setViewMonth] = useState<number>(initialYm.month);
-  const [selectedId, setSelectedId] = useState<string | null>(() => {
-    return activities.find((a) => a.status === 'Propuesta')?._id ?? activities[0]?._id ?? null;
-  });
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Form state for right-hand decision panel
   const [approvedDate, setApprovedDate] = useState('');
