@@ -41,9 +41,9 @@ export const ACTIVITY_STATUS_META: Record<ActivityStatus, ActivityStatusMeta> = 
     icon: 'task_alt',
     badgeClass: 'bg-light-secondary-container text-light-on-secondary-container',
   },
-  Postergada: {
-    pluralLabel: 'Postergadas',
-    icon: 'event_repeat',
+  Observada: {
+    pluralLabel: 'Observadas',
+    icon: 'rate_review',
     badgeClass: 'bg-warning-container text-on-warning-container',
   },
   Cancelada: {
@@ -57,7 +57,7 @@ export const ACTIVITY_STATUSES: ActivityStatus[] = [
   'Aprobada',
   'Propuesta',
   'Completada',
-  'Postergada',
+  'Observada',
   'Cancelada',
 ];
 

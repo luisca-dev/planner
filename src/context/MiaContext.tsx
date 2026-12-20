@@ -257,7 +257,13 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     for (const d of docs) {
       if (d.type === 'user') nextUsers.push(d as unknown as UserDoc);
       else if (d.type === 'department') nextDepts.push(d as unknown as DepartmentDoc);
-      else if (d.type === 'activity') nextActs.push(d as unknown as ActivityDoc);
+      else if (d.type === 'activity') {
+        const act = d as unknown as ActivityDoc;
+        if ((act.status as string) === 'Postergada') {
+          act.status = 'Observada';
+        }
+        nextActs.push(act);
+      }
       else if (d.type === 'team_member') nextTeam.push(d as unknown as TeamMemberDoc);
       else if (d.type === 'spiritual_reminder') {
         const rem = d as unknown as SpiritualReminderDoc;
@@ -600,7 +606,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const toastByStatus: Record<ActivityStatus, string> = {
         Aprobada: 'Actividad aprobada',
-        Postergada: 'Actividad postergada',
+        Observada: 'Actividad observada',
         Cancelada: 'Actividad rechazada / cancelada',
         Completada: 'Actividad marcada como completada',
         Propuesta: 'Actividad devuelta a propuesta',

@@ -30,12 +30,12 @@ La app debe apoyar a sostener las operaciones de la iglesia.
    - Descripción
    - Presupuesto Solicitado
 
-3. Aprobación de Actividad (registrada en la app por **Mayordomía** tras votación de junta/ancianos)
+2. Aprobación de Actividad (registrada en la app por **Mayordomía** tras votación de junta/ancianos)
    - Fecha Aprobada (puede ser diferente a la solicitada en caso de conflictos).
    - Presupuesto Aprobado (Puede ser diferente al solicitado)
 
-4. Seguimiento de la Actividad
-   - Estado: Propuesta, Aprobada, Completada, Postergada, Cancelada
+3. Seguimiento de la Actividad
+   - Estado: Propuesta, Aprobada, Completada, Observada, Cancelada
    - Rendición de cuentas: Presentación de gastos hechos al tesorero de Iglesia.
 
 ### Presupuesto Operativo Anual

@@ -4,7 +4,7 @@ export type ActivityStatus =
   | 'Propuesta'
   | 'Aprobada'
   | 'Completada'
-  | 'Postergada'
+  | 'Observada'
   | 'Cancelada';
 
 export type TeamMemberStatus = 'Propuesto' | 'Aprobado' | 'Rechazado' | 'En Junta';

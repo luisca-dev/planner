@@ -28,7 +28,7 @@ const STATUS_PILL_DOT: Record<ActivityStatus, string> = {
   Aprobada: 'bg-success',
   Propuesta: 'bg-warning',
   Completada: 'bg-light-secondary',
-  Postergada: 'bg-warning',
+  Observada: 'bg-warning',
   Cancelada: 'bg-light-error',
 };
 
@@ -835,11 +835,11 @@ export const MayordomiaActivitiesDesktop: React.FC = () => {
                   <button
                     type="button"
                     disabled={saving}
-                    onClick={() => handleDecision('Postergada')}
+                    onClick={() => handleDecision('Observada')}
                     className="py-2 px-3 rounded-md bg-warning-container text-on-warning-container font-label text-label-md inline-flex items-center justify-center gap-1.5 hover:opacity-90 disabled:opacity-50"
                   >
-                    <Icon name="event_repeat" className="text-[16px]" />
-                    <span>Postergar</span>
+                    <Icon name="rate_review" className="text-[16px]" />
+                    <span>Observar</span>
                   </button>
                   <button
                     type="button"
