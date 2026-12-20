@@ -568,6 +568,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         strategicPriorityId: input.strategicPriorityIds[0],
         strategicPriorityIds: input.strategicPriorityIds,
         requestedBudget: input.requestedBudget,
+        status: existing.status === 'Observada' ? 'Propuesta' : existing.status,
         updatedAt: new Date().toISOString(),
       };
       await db.put(updated);
@@ -596,12 +597,19 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (activityId: string, input: ActivityReviewInput) => {
       if (!db) return;
       const existing = await db.get<ActivityDoc>(activityId);
-      const nextApprovedDate =
-        input.approvedDate ?? existing.approvedDate ?? (input.status === 'Aprobada' ? existing.requestedDate : undefined);
+      const isApprovedStatus = input.status === 'Aprobada' || input.status === 'Completada';
+      const nextApprovedDate = isApprovedStatus
+        ? (input.approvedDate ?? existing.approvedDate ?? existing.requestedDate)
+        : undefined;
       const nextApprovedEndDate =
-        nextApprovedDate && input.approvedEndDate && input.approvedEndDate > nextApprovedDate
+        isApprovedStatus && nextApprovedDate && input.approvedEndDate && input.approvedEndDate > nextApprovedDate
           ? input.approvedEndDate
           : undefined;
+      const nextApprovedBudget = isApprovedStatus
+        ? (typeof input.approvedBudget === 'number' && !Number.isNaN(input.approvedBudget)
+            ? Math.max(0, input.approvedBudget)
+            : existing.approvedBudget)
+        : undefined;
       const note = input.mayordomiaNote?.trim();
       const vote = input.approvalVote?.trim();
 
@@ -610,10 +618,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         status: input.status,
         approvedDate: nextApprovedDate,
         approvedEndDate: nextApprovedEndDate,
-        approvedBudget:
-          typeof input.approvedBudget === 'number' && !Number.isNaN(input.approvedBudget)
-            ? Math.max(0, input.approvedBudget)
-            : existing.approvedBudget,
+        approvedBudget: nextApprovedBudget,
         approvalVote: input.status === 'Aprobada' ? vote || undefined : vote || existing.approvalVote,
         mayordomiaNote: note ? note : undefined,
         updatedAt: new Date().toISOString(),

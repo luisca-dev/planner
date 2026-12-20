@@ -7,9 +7,15 @@ import { SyncStatusBadge } from './SyncStatusBadge';
 
 interface AppHeaderProps {
   onOpenSettings: () => void;
+  unreadCount?: number;
+  onOpenNotifications?: () => void;
 }
 
-export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenSettings }) => {
+export const AppHeader: React.FC<AppHeaderProps> = ({
+  onOpenSettings,
+  unreadCount = 0,
+  onOpenNotifications,
+}) => {
   const { currentUser, currentDepartment, syncStatus, logout } = useMia();
   const canOpenSettings = currentUser?.role === 'mayordomia';
 
@@ -34,6 +40,23 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenSettings }) => {
           onClick={onOpenSettings}
           title="Configuración de sincronización y respaldos"
         />
+
+        {onOpenNotifications && (
+          <button
+            type="button"
+            onClick={onOpenNotifications}
+            aria-label={unreadCount > 0 ? `Notificaciones (${unreadCount} sin leer)` : 'Notificaciones'}
+            title="Notificaciones"
+            className="relative inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary-container text-blanco-puro hover:opacity-90"
+          >
+            <Icon name="notifications" className="text-[18px]" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-blanco-puro font-label text-[10px] font-bold flex items-center justify-center leading-none shadow">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
+          </button>
+        )}
 
         <button
           type="button"

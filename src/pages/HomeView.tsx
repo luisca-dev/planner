@@ -7,13 +7,25 @@ import { Icon } from '../components/Icon';
 import { PriorityIcons } from '../components/PriorityBadge';
 import { StatusIcon } from '../components/StatusIcon';
 import type { MainTab } from '../components/BottomNav';
+import type { MiaNotification } from '../utils/notifications';
 
 interface HomeViewProps {
   onNavigateTab: (tab: MainTab) => void;
   onOpenPropose: () => void;
+  unreadNotifications?: MiaNotification[];
+  onOpenNotifications?: () => void;
+  onDismissNotifications?: () => void;
+  onSelectNotification?: (notification: MiaNotification) => void;
 }
 
-export const HomeView: React.FC<HomeViewProps> = ({ onNavigateTab, onOpenPropose }) => {
+export const HomeView: React.FC<HomeViewProps> = ({
+  onNavigateTab,
+  onOpenPropose,
+  unreadNotifications = [],
+  onOpenNotifications,
+  onDismissNotifications,
+  onSelectNotification,
+}) => {
   const { currentUser, currentDepartment, activities, teamMembers, spiritualReminders, strategicPriorities } = useMia();
 
   if (!currentUser || !currentDepartment) return null;
@@ -68,6 +80,99 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigateTab, onOpenPropose
           Activo
         </span>
       </section>
+
+      {/* Banner llamativo de novedades de Mayordomía */}
+      {unreadNotifications.length === 1 && (() => {
+        const n = unreadNotifications[0];
+        const toneCard =
+          n.tone === 'success'
+            ? 'bg-success-container text-on-success-container border-success/30'
+            : n.tone === 'warning'
+              ? 'bg-warning-container text-on-warning-container border-warning/30'
+              : 'bg-light-error-container text-light-on-error-container border-light-error/30';
+        return (
+          <section className={`rounded-lg border p-gutter-md flex items-start gap-gutter-sm ${toneCard}`}>
+            <Icon name={n.icon} className="text-[28px] shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0 flex flex-col gap-1">
+              <h2 className="font-headline text-title-md leading-snug">{n.title}</h2>
+              <p className="font-body text-body-sm">{n.message}</p>
+              {n.note && (
+                <p className="font-body text-body-sm opacity-90 bg-blanco-puro/40 rounded px-2 py-1 mt-0.5">
+                  {n.note}
+                </p>
+              )}
+              <div className="flex items-center gap-3 pt-1">
+                {onSelectNotification && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectNotification(n)}
+                    className="font-label text-label-md underline"
+                  >
+                    Ver
+                  </button>
+                )}
+                {onDismissNotifications && (
+                  <button
+                    type="button"
+                    onClick={onDismissNotifications}
+                    className="font-label text-label-sm opacity-80 hover:opacity-100"
+                  >
+                    Entendido
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
+
+      {unreadNotifications.length > 1 && (() => {
+        const approvedCount = unreadNotifications.filter((n) => n.tone === 'success').length;
+        const observedCount = unreadNotifications.filter((n) => n.tone === 'warning').length;
+        const rejectedCount = unreadNotifications.filter((n) => n.tone === 'error').length;
+        const summaryParts: string[] = [];
+        if (approvedCount > 0) summaryParts.push(`${approvedCount} aprobada(s)`);
+        if (observedCount > 0) summaryParts.push(`${observedCount} observada(s)`);
+        if (rejectedCount > 0) summaryParts.push(`${rejectedCount} rechazada(s)`);
+        const hasAttention = observedCount > 0 || rejectedCount > 0;
+        return (
+          <section
+            className={`rounded-lg border p-gutter-md flex items-start gap-gutter-sm ${
+              hasAttention
+                ? 'bg-warning-container text-on-warning-container border-warning/30'
+                : 'bg-light-secondary-container text-light-on-secondary-container border-light-secondary/30'
+            }`}
+          >
+            <Icon name="notifications_active" className="text-[28px] shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0 flex flex-col gap-1">
+              <h2 className="font-headline text-title-md leading-snug">
+                Tienes {unreadNotifications.length} novedades de Mayordomía
+              </h2>
+              <p className="font-body text-body-sm">{summaryParts.join(' · ')}</p>
+              <div className="flex items-center gap-3 pt-1">
+                {onOpenNotifications && (
+                  <button
+                    type="button"
+                    onClick={onOpenNotifications}
+                    className="font-label text-label-md underline"
+                  >
+                    Ver novedades
+                  </button>
+                )}
+                {onDismissNotifications && (
+                  <button
+                    type="button"
+                    onClick={onDismissNotifications}
+                    className="font-label text-label-sm opacity-80 hover:opacity-100"
+                  >
+                    Marcar leídas
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Vida espiritual (data-driven: oculto si no hay recordatorios en DB) */}
       {spiritualReminders.length > 0 && (
@@ -218,6 +323,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigateTab, onOpenPropose
                   ? [act.strategicPriorityId]
                   : [];
               const actPriorities = strategicPriorities.filter((p) => prioIds.includes(p.id));
+              const isApproved = act.status === 'Aprobada' || act.status === 'Completada';
               return (
                 <article
                   key={act._id}
@@ -239,7 +345,10 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigateTab, onOpenPropose
                       {act.title}
                     </h3>
                     <p className="font-body text-body-sm text-light-on-surface-variant">
-                      {formatDateRange(act.approvedDate || act.requestedDate, act.approvedEndDate || act.requestedEndDate)} · {act.space}
+                      {isApproved
+                        ? formatDateRange(act.approvedDate || act.requestedDate, act.approvedEndDate || act.requestedEndDate)
+                        : formatDateRange(act.requestedDate, act.requestedEndDate)}{' '}
+                      · {act.space}
                     </p>
                   </div>
 
@@ -253,7 +362,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigateTab, onOpenPropose
                     </p>
                   ) : (
                     <p className="font-mono text-mono-sm text-light-outline tabular-nums">
-                      {act.status === 'Aprobada'
+                      {isApproved
                         ? `Presupuesto aprobado: ${formatCurrency(act.approvedBudget ?? act.requestedBudget)}`
                         : `Presupuesto solicitado: ${formatCurrency(act.requestedBudget)}`}
                     </p>

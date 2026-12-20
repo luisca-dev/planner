@@ -98,6 +98,8 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
                 ? [act.strategicPriorityId]
                 : [];
             const actPriorities = strategicPriorities.filter((p) => prioIds.includes(p.id));
+            const isApproved = act.status === 'Aprobada' || act.status === 'Completada';
+            const canEditOrCancel = act.status === 'Propuesta' || act.status === 'Observada';
             return (
               <article
                 key={act._id}
@@ -127,26 +129,48 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
                   </div>
                 )}
 
+                {act.mayordomiaNote && (
+                  <div
+                    className={`flex items-start gap-gutter-sm p-2.5 rounded-md ${
+                      act.status === 'Observada'
+                        ? 'bg-warning-container text-on-warning-container'
+                        : act.status === 'Cancelada'
+                          ? 'bg-light-error-container text-light-on-error-container'
+                          : 'bg-light-surface-container-low text-light-on-surface-variant'
+                    }`}
+                  >
+                    <Icon name={act.status === 'Observada' ? 'rate_review' : 'comment'} className="text-[18px] shrink-0 mt-0.5" />
+                    <p className="font-body text-body-sm">
+                      <span className="font-semibold">
+                        {act.status === 'Observada' ? 'Observación de Mayordomía: ' : 'Nota de Mayordomía: '}
+                      </span>
+                      {act.mayordomiaNote}
+                    </p>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
                   <div>
                     <p className="font-label text-label-sm text-light-outline">
-                      {act.approvedDate ? 'Fecha aprobada' : 'Fecha solicitada'}
+                      {isApproved && act.approvedDate ? 'Fecha aprobada' : 'Fecha solicitada'}
                     </p>
                     <p className="font-mono text-mono-sm text-light-on-surface tabular-nums">
-                      {formatDateRange(act.approvedDate || act.requestedDate, act.approvedEndDate || act.requestedEndDate)}
+                      {isApproved
+                        ? formatDateRange(act.approvedDate || act.requestedDate, act.approvedEndDate || act.requestedEndDate)
+                        : formatDateRange(act.requestedDate, act.requestedEndDate)}
                     </p>
                   </div>
                   <div>
                     <p className="font-label text-label-sm text-light-outline">
-                      {act.status === 'Aprobada' ? 'Presupuesto aprobado' : 'Presupuesto solicitado'}
+                      {isApproved ? 'Presupuesto aprobado' : 'Presupuesto solicitado'}
                     </p>
                     <p className="font-mono text-mono-sm text-light-on-surface tabular-nums">
-                      {formatCurrency(act.approvedBudget ?? act.requestedBudget)}
+                      {formatCurrency(isApproved ? (act.approvedBudget ?? act.requestedBudget) : act.requestedBudget)}
                     </p>
                   </div>
                 </div>
 
-                {act.status === 'Propuesta' && (
+                {canEditOrCancel && (
                   <div className="pt-gutter-xs flex items-center justify-between gap-gutter-sm border-t border-light-outline-variant">
                     <button
                       type="button"

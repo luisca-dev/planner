@@ -1,10 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { MiaProvider, useMia } from './context/MiaContext';
 import { APP_BRAND } from './constants/app';
 import type { ActivityDoc, UserDoc } from './types/mia';
+import {
+  buildDepartmentNotifications,
+  loadSeenNotificationIds,
+  saveSeenNotificationIds,
+  type MiaNotification,
+} from './utils/notifications';
 import { ToastContainer } from './components/ToastContainer';
 import { AppHeader } from './components/AppHeader';
 import { BottomNav, type MainTab } from './components/BottomNav';
+import { NotificationsModal } from './components/NotificationsModal';
 import { LoginStep1 } from './pages/LoginStep1';
 import { LoginStep2 } from './pages/LoginStep2';
 import { CompleteProfile } from './pages/CompleteProfile';
@@ -17,12 +24,56 @@ import { SettingsModal } from './pages/SettingsModal';
 import { MayordomiaDesktopShell } from './pages/desktop/MayordomiaDesktopShell';
 
 function MiaAppShell() {
-  const { ready, currentUser } = useMia();
+  const { ready, currentUser, currentDepartment, activities, teamMembers } = useMia();
   const [pendingUser, setPendingUser] = useState<UserDoc | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [isProposeOpen, setIsProposeOpen] = useState(false);
   const [editingActivity, setEditingActivity] = useState<ActivityDoc | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [seenNotifIds, setSeenNotifIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (currentUser?.username) {
+      setSeenNotifIds(loadSeenNotificationIds(currentUser.username));
+    } else {
+      setSeenNotifIds(new Set());
+    }
+  }, [currentUser?.username]);
+
+  const notifications = useMemo(
+    () =>
+      currentDepartment
+        ? buildDepartmentNotifications(currentDepartment._id, activities, teamMembers)
+        : [],
+    [currentDepartment, activities, teamMembers]
+  );
+
+  const unreadNotifications = useMemo(
+    () => notifications.filter((n) => !seenNotifIds.has(n.id)),
+    [notifications, seenNotifIds]
+  );
+
+  const markAllNotificationsRead = () => {
+    if (!currentUser?.username) return;
+    const next = new Set(seenNotifIds);
+    for (const n of notifications) {
+      next.add(n.id);
+    }
+    setSeenNotifIds(next);
+    saveSeenNotificationIds(currentUser.username, next);
+  };
+
+  const handleSelectNotification = (n: MiaNotification) => {
+    if (currentUser?.username) {
+      const next = new Set(seenNotifIds);
+      next.add(n.id);
+      setSeenNotifIds(next);
+      saveSeenNotificationIds(currentUser.username, next);
+    }
+    setIsNotificationsOpen(false);
+    setActiveTab(n.targetTab);
+  };
 
   if (!ready) {
     return (
@@ -64,7 +115,11 @@ function MiaAppShell() {
           <MayordomiaDesktopShell onOpenSettings={() => setIsSettingsOpen(true)} />
         </div>
         <div className="lg:hidden h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden relative">
-          <AppHeader onOpenSettings={() => setIsSettingsOpen(true)} />
+          <AppHeader
+            onOpenSettings={() => setIsSettingsOpen(true)}
+            unreadCount={unreadNotifications.length}
+            onOpenNotifications={() => setIsNotificationsOpen(true)}
+          />
           <main className="flex-1 overflow-y-auto overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
             {activeTab === 'home' && (
               <HomeView
@@ -73,6 +128,10 @@ function MiaAppShell() {
                   setEditingActivity(null);
                   setIsProposeOpen(true);
                 }}
+                unreadNotifications={unreadNotifications}
+                onOpenNotifications={() => setIsNotificationsOpen(true)}
+                onDismissNotifications={markAllNotificationsRead}
+                onSelectNotification={handleSelectNotification}
               />
             )}
             {activeTab === 'team' && <TeamView />}
@@ -94,7 +153,11 @@ function MiaAppShell() {
   } else {
     content = (
       <div className="h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden relative">
-        <AppHeader onOpenSettings={() => setIsSettingsOpen(true)} />
+        <AppHeader
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          unreadCount={unreadNotifications.length}
+          onOpenNotifications={() => setIsNotificationsOpen(true)}
+        />
         <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
           {activeTab === 'home' && (
             <HomeView
@@ -103,6 +166,10 @@ function MiaAppShell() {
                 setEditingActivity(null);
                 setIsProposeOpen(true);
               }}
+              unreadNotifications={unreadNotifications}
+              onOpenNotifications={() => setIsNotificationsOpen(true)}
+              onDismissNotifications={markAllNotificationsRead}
+              onSelectNotification={handleSelectNotification}
             />
           )}
           {activeTab === 'team' && <TeamView />}
@@ -126,6 +193,14 @@ function MiaAppShell() {
     <>
       {content}
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+      <NotificationsModal
+        isOpen={isNotificationsOpen}
+        onClose={() => setIsNotificationsOpen(false)}
+        notifications={notifications}
+        seenIds={seenNotifIds}
+        onSelectNotification={handleSelectNotification}
+        onMarkAllRead={markAllNotificationsRead}
+      />
       <ToastContainer />
     </>
   );
