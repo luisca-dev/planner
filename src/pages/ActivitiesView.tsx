@@ -3,7 +3,19 @@ import { useMia } from '../context/MiaContext';
 import { ACTIVITY_STATUSES, ACTIVITY_STATUS_META } from '../constants/db';
 import { UI_LABELS } from '../constants/app';
 import type { ActivityDoc, ActivityStatus } from '../types/mia';
-import { findActivityConflicts, formatCurrency, formatDateRange, getSharedConflictSpaces } from '../utils/conflicts';
+import {
+  findActivityConflicts,
+  formatConflictDatesSummary,
+  formatCurrency,
+  formatDateRange,
+  getConflictOverlapDates,
+  getSharedConflictSpaces,
+} from '../utils/conflicts';
+import {
+  expandActivityOccurrences,
+  formatRecurrenceSummary,
+  isRecurringActivity,
+} from '../utils/recurrence';
 import { Icon } from '../components/Icon';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { PriorityIcons } from '../components/PriorityBadge';
@@ -144,6 +156,16 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
                   <p className="font-body text-body-sm text-light-on-surface-variant">
                     {act.space} · {act.timeSlot}
                   </p>
+                  {isRecurringActivity(act.recurrence) && (
+                    <p className="inline-flex items-center gap-1 font-label text-label-sm text-light-secondary mt-0.5">
+                      <Icon name="repeat" className="text-[14px] shrink-0" />
+                      <span>
+                        {formatRecurrenceSummary(act.recurrence)} (
+                        {expandActivityOccurrences(act).length}{' '}
+                        {expandActivityOccurrences(act).length === 1 ? 'fecha' : 'fechas'})
+                      </span>
+                    </p>
+                  )}
                 </header>
 
                 {act.description && (
@@ -154,10 +176,17 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
                   <div className="flex items-start gap-gutter-sm p-2.5 rounded-md bg-light-error-container text-light-on-error-container">
                     <Icon name="warning" className="text-[18px] shrink-0 mt-0.5" />
                     <p className="font-body text-body-sm">
-                      Conflicto: {conflicts.map((c) => `${c.departmentName} (${getSharedConflictSpaces(act, c).join(', ')} · ${c.timeSlot})`).join('; ')} para{' '}
-                      {isApproved
-                        ? formatDateRange(act.approvedDate || act.requestedDate, act.approvedEndDate || act.requestedEndDate)
-                        : formatDateRange(act.requestedDate, act.requestedEndDate)}
+                      Conflicto:{' '}
+                      {conflicts
+                        .map((c) => {
+                          const overlapDates = getConflictOverlapDates(act, c);
+                          const datesPart =
+                            overlapDates.length > 0
+                              ? ` · ${formatConflictDatesSummary(overlapDates)}`
+                              : '';
+                          return `${c.departmentName} (${getSharedConflictSpaces(act, c).join(', ')} · ${c.timeSlot}${datesPart})`;
+                        })
+                        .join('; ')}
                       .
                     </p>
                   </div>

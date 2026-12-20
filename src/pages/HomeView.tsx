@@ -2,7 +2,15 @@ import React from 'react';
 import { useMia } from '../context/MiaContext';
 import { ACTIVITY_STATUS_META } from '../constants/db';
 import { UI_LABELS } from '../constants/app';
-import { findActivityConflicts, formatCurrency, formatDateRange, getSharedConflictSpaces } from '../utils/conflicts';
+import {
+  findActivityConflicts,
+  formatConflictDatesSummary,
+  formatCurrency,
+  formatDateRange,
+  getConflictOverlapDates,
+  getSharedConflictSpaces,
+} from '../utils/conflicts';
+import { formatRecurrenceSummary, isRecurringActivity } from '../utils/recurrence';
 import { Icon } from '../components/Icon';
 import { PriorityIcons } from '../components/PriorityBadge';
 import { StatusIcon } from '../components/StatusIcon';
@@ -350,13 +358,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         : formatDateRange(act.requestedDate, act.requestedEndDate)}{' '}
                       · {act.space}
                     </p>
+                    {isRecurringActivity(act.recurrence) && (
+                      <p className="inline-flex items-center gap-1 font-label text-label-sm text-light-secondary">
+                        <Icon name="repeat" className="text-[13px] shrink-0" />
+                        <span className="truncate">{formatRecurrenceSummary(act.recurrence)}</span>
+                      </p>
+                    )}
                   </div>
 
                   {hasConflict ? (
                     <p className="font-body text-body-sm text-light-error">
                       Solapamiento con{' '}
                       {conflicts
-                        .map((c) => `${c.departmentName} (${getSharedConflictSpaces(act, c).join(', ')} · ${c.timeSlot})`)
+                        .map((c) => {
+                          const overlapDates = getConflictOverlapDates(act, c);
+                          const datesPart =
+                            overlapDates.length > 0
+                              ? ` · ${formatConflictDatesSummary(overlapDates)}`
+                              : '';
+                          return `${c.departmentName} (${getSharedConflictSpaces(act, c).join(', ')} · ${c.timeSlot}${datesPart})`;
+                        })
                         .join('; ')}
                       .
                     </p>

@@ -4,11 +4,14 @@ import { ACTIVITY_STATUS_META, EXTERNAL_SPACE } from '../../constants/db';
 import type { ActivityDoc } from '../../types/mia';
 import {
   findActivityConflicts,
+  formatConflictDatesSummary,
   formatCurrency,
   formatDateRange,
+  getConflictOverlapDates,
   getEffectiveDateRange,
   getSharedConflictSpaces,
 } from '../../utils/conflicts';
+import { formatRecurrenceSummary, isRecurringActivity } from '../../utils/recurrence';
 import { Icon } from '../../components/Icon';
 
 type ReportTab = 'budget_vs' | 'budget_remaining' | 'conflicts' | 'inventory';
@@ -24,6 +27,7 @@ interface ConflictPair {
   sharedSpaces: string[];
   overlapStart: string;
   overlapEnd: string;
+  overlapDates: string[];
   isBothApproved: boolean;
 }
 
@@ -72,10 +76,21 @@ export const MayordomiaReportsDesktop: React.FC<MayordomiaReportsDesktopProps> =
         const first = a._id < b._id ? a : b;
         const second = a._id < b._id ? b : a;
         const sharedSpaces = getSharedConflictSpaces(first, second);
+        const overlapDates = getConflictOverlapDates(first, second);
         const rangeA = getEffectiveDateRange(first);
         const rangeB = getEffectiveDateRange(second);
-        const overlapStart = rangeA.start >= rangeB.start ? rangeA.start : rangeB.start;
-        const overlapEnd = rangeA.end <= rangeB.end ? rangeA.end : rangeB.end;
+        const overlapStart =
+          overlapDates.length > 0
+            ? overlapDates[0]
+            : rangeA.start >= rangeB.start
+              ? rangeA.start
+              : rangeB.start;
+        const overlapEnd =
+          overlapDates.length > 0
+            ? overlapDates[overlapDates.length - 1]
+            : rangeA.end <= rangeB.end
+              ? rangeA.end
+              : rangeB.end;
         const isFirstApproved = first.status === 'Aprobada' || first.status === 'Completada';
         const isSecondApproved = second.status === 'Aprobada' || second.status === 'Completada';
 
@@ -86,6 +101,7 @@ export const MayordomiaReportsDesktop: React.FC<MayordomiaReportsDesktopProps> =
           sharedSpaces,
           overlapStart,
           overlapEnd,
+          overlapDates,
           isBothApproved: isFirstApproved && isSecondApproved,
         });
       }
@@ -135,10 +151,16 @@ export const MayordomiaReportsDesktop: React.FC<MayordomiaReportsDesktopProps> =
         return false;
       }
       if (monthFilter !== 'all') {
-        const startMonth = pair.overlapStart.slice(5, 7);
-        const endMonth = pair.overlapEnd.slice(5, 7);
-        if (startMonth !== monthFilter && endMonth !== monthFilter) {
-          return false;
+        if (pair.overlapDates.length > 0) {
+          if (!pair.overlapDates.some((d) => d.slice(5, 7) === monthFilter)) {
+            return false;
+          }
+        } else {
+          const startMonth = pair.overlapStart.slice(5, 7);
+          const endMonth = pair.overlapEnd.slice(5, 7);
+          if (startMonth !== monthFilter && endMonth !== monthFilter) {
+            return false;
+          }
         }
       }
       if (
@@ -201,6 +223,12 @@ export const MayordomiaReportsDesktop: React.FC<MayordomiaReportsDesktopProps> =
               {formatCurrency(amount)}
             </span>
           </div>
+          {isRecurringActivity(act.recurrence) && (
+            <p className="inline-flex items-center gap-1 font-label text-label-sm text-light-secondary">
+              <Icon name="repeat" className="text-[13px] shrink-0" />
+              <span>{formatRecurrenceSummary(act.recurrence)}</span>
+            </p>
+          )}
         </div>
 
         <button
@@ -408,7 +436,12 @@ export const MayordomiaReportsDesktop: React.FC<MayordomiaReportsDesktopProps> =
                         <span>{pair.sharedSpaces.join(', ')}</span>
                       </span>
                       <span className="font-mono text-mono-sm text-light-on-surface font-semibold">
-                        Cruce: {formatDateRange(pair.overlapStart, pair.overlapEnd)}
+                        Cruce:{' '}
+                        {(isRecurringActivity(pair.a.recurrence) ||
+                          isRecurringActivity(pair.b.recurrence)) &&
+                        pair.overlapDates.length > 0
+                          ? `${formatConflictDatesSummary(pair.overlapDates)} (${pair.overlapDates.length} ${pair.overlapDates.length === 1 ? 'fecha' : 'fechas'})`
+                          : formatDateRange(pair.overlapStart, pair.overlapEnd)}
                       </span>
                     </div>
 

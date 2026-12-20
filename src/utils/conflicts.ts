@@ -1,6 +1,7 @@
-import type { ActivityDoc } from '../types/mia';
+import type { ActivityDoc, ActivityRecurrence } from '../types/mia';
 import { EXTERNAL_SPACE } from '../constants/db';
 import { CURRENCY_SYMBOL, DNI_LENGTH } from '../constants/app';
+import { expandActivityOccurrences } from './recurrence';
 
 const SHORT_MONTHS_ES = [
   'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
@@ -14,6 +15,7 @@ export interface ActivityCandidate {
   requestedEndDate?: string;
   approvedDate?: string;
   approvedEndDate?: string;
+  recurrence?: ActivityRecurrence;
   timeSlot: string;
   startTime?: string;
   endTime?: string;
@@ -120,7 +122,60 @@ export function timeSlotsOverlap(slotA: string, slotB: string): boolean {
 }
 
 /**
- * Finds non-cancelled activities that overlap on the effective date range,
+ * Returns sorted unique start dates (YYYY-MM-DD) where two activities overlap
+ * on indoor space, time slot, and expanded date occurrences.
+ */
+export function getConflictOverlapDates(
+  a: ActivityCandidate,
+  b: ActivityCandidate
+): string[] {
+  if (a.status === 'Cancelada' || b.status === 'Cancelada') return [];
+  const shared = getSharedConflictSpaces(a, b);
+  if (shared.length === 0) return [];
+
+  const timeA = parseTimeRangeMinutes(a);
+  const timeB = parseTimeRangeMinutes(b);
+  if (!timeA.allDay && !timeB.allDay && !(timeA.start < timeB.end && timeB.start < timeA.end)) {
+    return [];
+  }
+
+  const occsA = expandActivityOccurrences(a);
+  const occsB = expandActivityOccurrences(b);
+  if (occsA.length === 0 || occsB.length === 0) return [];
+
+  const overlaps = new Set<string>();
+  let jStart = 0;
+  for (const occA of occsA) {
+    while (jStart < occsB.length && occsB[jStart].end < occA.start) {
+      jStart += 1;
+    }
+    for (let j = jStart; j < occsB.length; j += 1) {
+      const occB = occsB[j];
+      if (occB.start > occA.end) break;
+      const overlapStart = occA.start >= occB.start ? occA.start : occB.start;
+      overlaps.add(overlapStart);
+    }
+  }
+
+  return Array.from(overlaps).sort();
+}
+
+export function formatConflictDatesSummary(dates: string[]): string {
+  if (dates.length === 0) return '';
+  const shortFmt = (iso: string) => {
+    const parts = iso.split('-');
+    if (parts.length !== 3) return iso;
+    const monthIdx = parseInt(parts[1], 10) - 1;
+    return `${parseInt(parts[2], 10)} ${SHORT_MONTHS_ES[monthIdx] || parts[1]}`;
+  };
+  if (dates.length === 1) return formatDisplayDate(dates[0]);
+  if (dates.length === 2) return `${shortFmt(dates[0])} y ${shortFmt(dates[1])}`;
+  if (dates.length === 3) return `${shortFmt(dates[0])}, ${shortFmt(dates[1])} y ${shortFmt(dates[2])}`;
+  return `${shortFmt(dates[0])}, ${shortFmt(dates[1])} y ${dates.length - 2} más`;
+}
+
+/**
+ * Finds non-cancelled activities that overlap on effective date occurrences,
  * indoor space, and time slot.
  */
 export function findActivityConflicts(
@@ -139,19 +194,7 @@ export function findActivityConflicts(
   return allActivities.filter((other) => {
     if (other._id && target._id && other._id === target._id) return false;
     if (other.status === 'Cancelada') return false;
-
-    const shared = getSharedConflictSpaces(target, other);
-    if (shared.length === 0) return false;
-
-    const otherRange = getEffectiveDateRange(other);
-    const datesOverlap =
-      targetRange.start <= otherRange.end && otherRange.start <= targetRange.end;
-    if (!datesOverlap) return false;
-
-    const a = parseTimeRangeMinutes(target);
-    const b = parseTimeRangeMinutes(other);
-    if (a.allDay || b.allDay) return true;
-    return a.start < b.end && b.start < a.end;
+    return getConflictOverlapDates(target, other).length > 0;
   });
 }
 

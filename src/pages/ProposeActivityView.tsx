@@ -8,18 +8,25 @@ import {
   PLANNING_YEAR,
   UI_LABELS,
 } from '../constants/app';
-import type { ActivityDoc } from '../types/mia';
+import type { ActivityDoc, ActivityRecurrence } from '../types/mia';
 import {
   countInclusiveDays,
   findActivityConflicts,
+  formatConflictDatesSummary,
   formatCurrency,
   formatDateRange,
   formatTimeRange,
+  getConflictOverlapDates,
   getSharedConflictSpaces,
 } from '../utils/conflicts';
+import {
+  expandActivityOccurrences,
+  isRecurringActivity,
+} from '../utils/recurrence';
 import { Icon } from '../components/Icon';
 import { DatePicker } from '../components/DatePicker';
 import { PriorityShapeGraphic } from '../components/PriorityBadge';
+import { RecurrencePicker } from '../components/RecurrencePicker';
 
 interface ProposeActivityViewProps {
   onClose: () => void;
@@ -57,6 +64,9 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   const [startTime, setStartTime] = useState(activityToEdit?.startTime || DEFAULT_ACTIVITY_START_TIME);
   const [endTime, setEndTime] = useState(activityToEdit?.endTime || DEFAULT_ACTIVITY_END_TIME);
   const [allDay, setAllDay] = useState(Boolean(activityToEdit?.allDay));
+  const [recurrence, setRecurrence] = useState<ActivityRecurrence | undefined>(
+    activityToEdit?.recurrence
+  );
   const [selectedSpaces, setSelectedSpaces] = useState<string[]>(initialSpaces);
   const [externalLocation, setExternalLocation] = useState(activityToEdit?.externalLocation || '');
   const [description, setDescription] = useState(activityToEdit?.description || '');
@@ -97,11 +107,35 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
     if (requestedEndDate === requestedDate || requestedEndDate < newStart) {
       setRequestedEndDate(newStart);
     }
+    setRecurrence((prev) => {
+      if (!prev || prev.frequency === 'none') return prev;
+      if (prev.untilDate && prev.untilDate < newStart) {
+        return { ...prev, untilDate: newStart };
+      }
+      return prev;
+    });
   };
 
   const durationDays = countInclusiveDays(requestedDate, requestedEndDate);
   const timeSlot = formatTimeRange(startTime, endTime, allDay);
   const invalidTimeRange = !allDay && (!startTime || !endTime || endTime <= startTime);
+  const normalizedRecurrence =
+    recurrence && recurrence.frequency !== 'none' ? recurrence : undefined;
+  const generatedOccurrences = useMemo(() => {
+    if (!normalizedRecurrence) return [];
+    return expandActivityOccurrences({
+      requestedDate,
+      requestedEndDate,
+      recurrence: normalizedRecurrence,
+    });
+  }, [normalizedRecurrence, requestedDate, requestedEndDate]);
+  const isRecurring = isRecurringActivity(normalizedRecurrence);
+  const invalidRecurrence = Boolean(
+    normalizedRecurrence &&
+      (!normalizedRecurrence.untilDate ||
+        normalizedRecurrence.untilDate < requestedDate ||
+        generatedOccurrences.length === 0)
+  );
   const spaceLabel = selectedSpaces.join(', ');
   const hasExternalSpace = selectedSpaces.includes(EXTERNAL_SPACE);
   const missingExternalLocation = hasExternalSpace && !externalLocation.trim();
@@ -124,6 +158,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
       departmentId: currentDepartment._id,
       requestedDate,
       requestedEndDate,
+      recurrence: normalizedRecurrence,
       timeSlot,
       startTime,
       endTime,
@@ -131,7 +166,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
       space: spaceLabel,
       spaces: selectedSpaces,
     }),
-    [activityToEdit?._id, currentDepartment._id, requestedDate, requestedEndDate, timeSlot, startTime, endTime, allDay, spaceLabel, selectedSpaces]
+    [activityToEdit?._id, currentDepartment._id, requestedDate, requestedEndDate, normalizedRecurrence, timeSlot, startTime, endTime, allDay, spaceLabel, selectedSpaces]
   );
 
   const liveConflicts = useMemo(
@@ -145,6 +180,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
       !title.trim() ||
       !requestedDate ||
       invalidTimeRange ||
+      invalidRecurrence ||
       selectedSpaces.length === 0 ||
       missingExternalLocation ||
       strategicPriorityIds.length === 0
@@ -158,6 +194,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
         description,
         requestedDate,
         requestedEndDate,
+        recurrence: normalizedRecurrence,
         timeSlot,
         startTime,
         endTime,
@@ -299,37 +336,10 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-gutter-sm">
-            <div className="min-w-0 flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md text-light-on-surface-variant">Fecha inicio</span>
-              <DatePicker
-                value={requestedDate}
-                onChange={handleStartDateChange}
-                ariaLabel="Fecha inicio"
-              />
-            </div>
-
-            <div className="min-w-0 flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md text-light-on-surface-variant">Fecha fin</span>
-              <DatePicker
-                value={requestedEndDate}
-                onChange={(d) => setRequestedEndDate(d < requestedDate ? requestedDate : d)}
-                minDate={requestedDate}
-                ariaLabel="Fecha fin"
-              />
-            </div>
-          </div>
-
-          {durationDays > 1 && (
-            <p className="font-body text-body-sm text-light-secondary tabular-nums -mt-2">
-              Duración: {durationDays} días · {formatDateRange(requestedDate, requestedEndDate)}
-            </p>
-          )}
-
-          {/* Horario libre (Inicio y Fin o Todo el día) */}
-          <div className="flex flex-col gap-gutter-xs">
+          {/* Cuándo: Inicio, Fin, Horario y Recurrencia */}
+          <div className="flex flex-col gap-gutter-sm">
             <div className="flex items-center justify-between">
-              <span className="font-label text-label-md text-light-on-surface-variant">Horario</span>
+              <span className="font-label text-label-md text-light-on-surface-variant">Cuándo</span>
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
                   type="checkbox"
@@ -341,40 +351,81 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
               </label>
             </div>
 
-            {!allDay && (
-              <div className="grid grid-cols-2 gap-gutter-sm">
-                <label className="min-w-0 flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-outline">Hora inicio</span>
-                  <input
-                    type="time"
-                    value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
-                    required={!allDay}
-                    className="w-full min-w-0 max-w-full box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-2.5 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-                  />
-                </label>
-                <label className="min-w-0 flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-outline">Hora fin</span>
-                  <input
-                    type="time"
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                    required={!allDay}
-                    className="w-full min-w-0 max-w-full box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-2.5 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-                  />
-                </label>
+            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg divide-y divide-light-outline-variant overflow-hidden">
+              <div className="px-gutter-md py-2.5 flex items-center justify-between gap-2">
+                <span className="font-label text-label-md text-light-on-surface-variant w-12 shrink-0">
+                  Inicio
+                </span>
+                <div className="flex-1 min-w-0 flex flex-wrap sm:flex-nowrap items-center justify-end gap-2">
+                  <div className="flex-1 min-w-[140px]">
+                    <DatePicker
+                      value={requestedDate}
+                      onChange={handleStartDateChange}
+                      ariaLabel="Fecha inicio"
+                    />
+                  </div>
+                  {!allDay && (
+                    <input
+                      type="time"
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                      required={!allDay}
+                      aria-label="Hora inicio"
+                      className="w-[116px] shrink-0 box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                    />
+                  )}
+                </div>
               </div>
+
+              <div className="px-gutter-md py-2.5 flex items-center justify-between gap-2">
+                <span className="font-label text-label-md text-light-on-surface-variant w-12 shrink-0">
+                  Fin
+                </span>
+                <div className="flex-1 min-w-0 flex flex-wrap sm:flex-nowrap items-center justify-end gap-2">
+                  <div className="flex-1 min-w-[140px]">
+                    <DatePicker
+                      value={requestedEndDate}
+                      onChange={(d) => setRequestedEndDate(d < requestedDate ? requestedDate : d)}
+                      minDate={requestedDate}
+                      ariaLabel="Fecha fin"
+                    />
+                  </div>
+                  {!allDay && (
+                    <input
+                      type="time"
+                      value={endTime}
+                      onChange={(e) => setEndTime(e.target.value)}
+                      required={!allDay}
+                      aria-label="Hora fin"
+                      className="w-[116px] shrink-0 box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {durationDays > 1 && (
+              <p className="font-body text-body-sm text-light-secondary tabular-nums -mt-1">
+                Duración: {durationDays} días · {formatDateRange(requestedDate, requestedEndDate)}
+              </p>
             )}
 
             {invalidTimeRange ? (
-              <span className="font-body text-body-sm text-light-error">
+              <span className="font-body text-body-sm text-light-error -mt-1">
                 La hora de fin debe ser posterior a la hora de inicio.
               </span>
             ) : (
-              <span className="font-body text-body-sm text-light-outline tabular-nums">
+              <span className="font-body text-body-sm text-light-outline tabular-nums -mt-1">
                 Horario seleccionado: {timeSlot}
               </span>
             )}
+
+            <RecurrencePicker
+              value={recurrence}
+              startDate={requestedDate}
+              endDate={requestedEndDate}
+              onChange={setRecurrence}
+            />
           </div>
 
           <div className="flex flex-col gap-gutter-xs">
@@ -439,12 +490,16 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
                 <span className="font-label text-label-md">Posible solapamiento de horario</span>
                 <p className="font-body text-body-sm">
                   {liveConflicts
-                    .map(
-                      (c) =>
-                        `${c.departmentName} (${c.title} · ${getSharedConflictSpaces(candidate, c).join(', ')} · ${c.timeSlot})`
-                    )
+                    .map((c) => {
+                      const overlapDates = getConflictOverlapDates(candidate, c);
+                      const datesLabel =
+                        overlapDates.length > 0
+                          ? ` · ${formatConflictDatesSummary(overlapDates)}`
+                          : '';
+                      return `${c.departmentName} (${c.title} · ${getSharedConflictSpaces(candidate, c).join(', ')} · ${c.timeSlot}${datesLabel})`;
+                    })
                     .join('; ')}{' '}
-                  ya solicitó ese espacio para {formatDateRange(requestedDate, requestedEndDate)}. Mayordomía podría ajustar la fecha antes de aprobar.
+                  coincide con tu solicitud. Mayordomía podría ajustar las fechas antes de aprobar.
                 </p>
               </div>
             </div>
@@ -476,6 +531,12 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
                 className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
               />
             </div>
+            {isRecurring && generatedOccurrences.length > 0 && (
+              <span className="font-body text-body-sm text-light-secondary tabular-nums">
+                Monto total para toda la actividad recurrente ({generatedOccurrences.length}{' '}
+                {generatedOccurrences.length === 1 ? 'fecha' : 'fechas'}).
+              </span>
+            )}
             <span className={`font-body text-body-sm tabular-nums ${exceedsBudget ? 'text-light-error' : 'text-light-outline'}`}>
               {!hasBudgetCap
                 ? `Total comprometido acumulado: ${formatCurrency(projectedTotal)} (sin tope asignado).`
@@ -491,6 +552,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
               disabled={
                 submitting ||
                 invalidTimeRange ||
+                invalidRecurrence ||
                 selectedSpaces.length === 0 ||
                 missingExternalLocation ||
                 strategicPriorityIds.length === 0

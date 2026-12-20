@@ -64,6 +64,26 @@ export interface DepartmentDoc extends BaseDoc {
   active: boolean;
 }
 
+export type RecurrenceFrequency = 'none' | 'daily' | 'weekly' | 'monthly_weekday';
+
+// 0 = Domingo, 1 = Lunes, ..., 6 = Sábado (orden IASD)
+export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+// 1 = 1º, 2 = 2º, 3 = 3º, 4 = 4º, -1 = Último
+export type MonthlyOrdinal = 1 | 2 | 3 | 4 | -1;
+
+export interface ActivityRecurrence {
+  frequency: RecurrenceFrequency;
+  /** Días de la semana activos (para 'weekly' y 'monthly_weekday') */
+  weekdays?: WeekdayIndex[];
+  /** Ordinal(es) del mes para 'monthly_weekday' (ej. [1, 3] para 1er y 3er sábado) */
+  monthlyOrdinals?: MonthlyOrdinal[];
+  /** Fecha límite inclusiva de la recurrencia (YYYY-MM-DD) */
+  untilDate: string;
+  /** Opcional: fechas puntuales (YYYY-MM-DD) excluidas de la serie */
+  excludedDates?: string[];
+}
+
 export interface ActivityDoc extends BaseDoc {
   type: 'activity';
   departmentId: string;
@@ -74,6 +94,7 @@ export interface ActivityDoc extends BaseDoc {
   requestedEndDate?: string; // YYYY-MM-DD
   approvedDate?: string; // YYYY-MM-DD
   approvedEndDate?: string; // YYYY-MM-DD
+  recurrence?: ActivityRecurrence;
   timeSlot: string;
   startTime?: string; // HH:mm
   endTime?: string; // HH:mm

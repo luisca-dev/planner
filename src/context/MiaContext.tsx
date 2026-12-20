@@ -75,6 +75,7 @@ import type {
   AcquisitionStatus,
   ActionUnitsDoc,
   ActivityDoc,
+  ActivityRecurrence,
   ActivityStatus,
   DepartmentDoc,
   SpacesDoc,
@@ -112,6 +113,7 @@ export interface ActivityFormInput {
   description: string;
   requestedDate: string;
   requestedEndDate?: string;
+  recurrence?: ActivityRecurrence;
   timeSlot: string;
   startTime?: string;
   endTime?: string;
@@ -665,6 +667,10 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const trimmedExternalLocation = input.spaces.includes(EXTERNAL_SPACE)
         ? input.externalLocation?.trim() || undefined
         : undefined;
+      const normalizedRecurrence =
+        input.recurrence && input.recurrence.frequency !== 'none'
+          ? input.recurrence
+          : undefined;
       const doc: ActivityDoc = {
         _id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         type: 'activity',
@@ -674,6 +680,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         description: input.description.trim(),
         requestedDate: input.requestedDate,
         requestedEndDate: endDate,
+        recurrence: normalizedRecurrence,
         timeSlot: input.timeSlot,
         startTime: input.allDay ? undefined : input.startTime,
         endTime: input.allDay ? undefined : input.endTime,
@@ -707,12 +714,17 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const trimmedExternalLocation = input.spaces.includes(EXTERNAL_SPACE)
         ? input.externalLocation?.trim() || undefined
         : undefined;
+      const normalizedRecurrence =
+        input.recurrence && input.recurrence.frequency !== 'none'
+          ? input.recurrence
+          : undefined;
       const updated: ActivityDoc = {
         ...existing,
         title: input.title.trim(),
         description: input.description.trim(),
         requestedDate: input.requestedDate,
         requestedEndDate: endDate,
+        recurrence: normalizedRecurrence,
         timeSlot: input.timeSlot,
         startTime: input.allDay ? undefined : input.startTime,
         endTime: input.allDay ? undefined : input.endTime,

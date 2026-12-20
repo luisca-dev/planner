@@ -5,13 +5,19 @@ import { CURRENCY_SYMBOL, PLANNING_YEAR, UI_LABELS } from '../../constants/app';
 import type { ActivityDoc, ActivityStatus } from '../../types/mia';
 import {
   findActivityConflicts,
+  formatConflictDatesSummary,
   formatCurrency,
   formatDateRange,
+  getConflictOverlapDates,
   getEffectiveDate,
-  getEffectiveDateRange,
   getIndoorSpaces,
   getSharedConflictSpaces,
 } from '../../utils/conflicts';
+import {
+  expandActivityOccurrences,
+  formatRecurrenceSummary,
+  isRecurringActivity,
+} from '../../utils/recurrence';
 import { Icon } from '../../components/Icon';
 import { DatePicker } from '../../components/DatePicker';
 import { PriorityBadge } from '../../components/PriorityBadge';
@@ -194,17 +200,28 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
 
   const activitiesByDay = useMemo(() => {
     const map = new Map<string, ActivityDoc[]>();
-    for (const cell of calendarCells) {
-      if (!cell.iso) continue;
-      const dayIso = cell.iso;
-      const list = filteredActivities.filter((act) => {
-        const range = getEffectiveDateRange(act);
-        return range.start <= dayIso && dayIso <= range.end;
-      });
-      map.set(dayIso, list);
+    const monthStart = toIsoDate(viewYear, viewMonth, 1);
+    const monthEnd = toIsoDate(viewYear, viewMonth, daysInMonth);
+    const windowRange = { start: monthStart, end: monthEnd };
+
+    for (const act of filteredActivities) {
+      const occurrences = expandActivityOccurrences(act, windowRange);
+      if (occurrences.length === 0) continue;
+      for (const cell of calendarCells) {
+        if (!cell.iso) continue;
+        const dayIso = cell.iso;
+        if (occurrences.some((occ) => occ.start <= dayIso && dayIso <= occ.end)) {
+          const existing = map.get(dayIso);
+          if (existing) {
+            existing.push(act);
+          } else {
+            map.set(dayIso, [act]);
+          }
+        }
+      }
     }
     return map;
-  }, [calendarCells, filteredActivities]);
+  }, [calendarCells, filteredActivities, viewYear, viewMonth, daysInMonth]);
 
   const prevMonth = () => {
     if (viewMonth === 0) {
@@ -718,6 +735,12 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
                                 <span className="font-semibold">{act.departmentName}</span> · {act.title}
                               </p>
                             </div>
+                            {isRecurringActivity(act.recurrence) && (
+                              <Icon
+                                name="repeat"
+                                className="text-[12px] shrink-0 opacity-80"
+                              />
+                            )}
                             {flag?.hasConflict && (
                               <Icon
                                 name="event_busy"
@@ -828,6 +851,24 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
                   </span>
                 </div>
               </div>
+
+              {isRecurringActivity(selectedActivity.recurrence) && (
+                <div className="bg-light-secondary-container/40 border border-light-secondary/30 rounded-md p-2.5 flex items-start gap-2 text-light-on-secondary-container">
+                  <Icon name="repeat" className="text-[16px] shrink-0 mt-0.5 text-light-secondary" />
+                  <div className="min-w-0">
+                    <p className="font-label text-label-sm font-semibold">
+                      {formatRecurrenceSummary(selectedActivity.recurrence)}
+                    </p>
+                    <p className="font-mono text-[11px] opacity-90 tabular-nums">
+                      {expandActivityOccurrences(selectedActivity).length}{' '}
+                      {expandActivityOccurrences(selectedActivity).length === 1
+                        ? 'fecha programada'
+                        : 'fechas programadas'}{' '}
+                      · Presupuesto total de la serie
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* 1. Live Conflict Alert */}
@@ -854,6 +895,27 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
                 <ul className="flex flex-col gap-1.5">
                   {liveConflicts.map((c) => {
                     const shared = getSharedConflictSpaces(selectedActivity, c);
+                    const overlapDates = getConflictOverlapDates(
+                      {
+                        ...selectedActivity,
+                        status: 'Aprobada' as const,
+                        approvedDate: approvedDate || selectedActivity.requestedDate,
+                        approvedEndDate:
+                          approvedEndDate && approvedEndDate > (approvedDate || selectedActivity.requestedDate)
+                            ? approvedEndDate
+                            : undefined,
+                      },
+                      c
+                    );
+                    const datesLabel =
+                      isRecurringActivity(selectedActivity.recurrence) || isRecurringActivity(c.recurrence)
+                        ? overlapDates.length > 0
+                          ? `Cruces: ${formatConflictDatesSummary(overlapDates)}`
+                          : ''
+                        : formatDateRange(
+                            c.approvedDate || c.requestedDate,
+                            c.approvedEndDate || c.requestedEndDate
+                          );
                     return (
                       <li
                         key={c._id}
@@ -863,7 +925,8 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
                           {c.departmentName} — {c.title}
                         </p>
                         <p className="font-mono text-mono-sm text-light-on-surface-variant">
-                          {shared.join(', ')} · {formatDateRange(c.approvedDate || c.requestedDate, c.approvedEndDate || c.requestedEndDate)} · {c.timeSlot} ({c.status})
+                          {shared.join(', ')}
+                          {datesLabel ? ` · ${datesLabel}` : ''} · {c.timeSlot} ({c.status})
                         </p>
                       </li>
                     );
