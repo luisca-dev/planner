@@ -32,6 +32,7 @@ function MiaAppShell() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [seenNotifIds, setSeenNotifIds] = useState<Set<string>>(() => new Set());
+  const [focusTarget, setFocusTarget] = useState<{ tab: MainTab; id: string; nonce: number } | null>(null);
 
   useEffect(() => {
     if (currentUser?.username) {
@@ -72,6 +73,7 @@ function MiaAppShell() {
       saveSeenNotificationIds(currentUser.username, next);
     }
     setIsNotificationsOpen(false);
+    setFocusTarget({ tab: n.targetTab, id: n.targetId, nonce: Date.now() });
     setActiveTab(n.targetTab);
   };
 
@@ -134,7 +136,12 @@ function MiaAppShell() {
                 onSelectNotification={handleSelectNotification}
               />
             )}
-            {activeTab === 'team' && <TeamView />}
+            {activeTab === 'team' && (
+              <TeamView
+                focusMemberId={focusTarget?.tab === 'team' ? focusTarget.id : null}
+                focusNonce={focusTarget?.nonce}
+              />
+            )}
             {activeTab === 'inventory' && <InventoryView />}
             {activeTab === 'activities' && (
               <ActivitiesView
@@ -143,6 +150,8 @@ function MiaAppShell() {
                   setIsProposeOpen(true);
                 }}
                 onEditActivity={(act) => setEditingActivity(act)}
+                focusActivityId={focusTarget?.tab === 'activities' ? focusTarget.id : null}
+                focusNonce={focusTarget?.nonce}
               />
             )}
           </main>
@@ -172,7 +181,12 @@ function MiaAppShell() {
               onSelectNotification={handleSelectNotification}
             />
           )}
-          {activeTab === 'team' && <TeamView />}
+          {activeTab === 'team' && (
+            <TeamView
+              focusMemberId={focusTarget?.tab === 'team' ? focusTarget.id : null}
+              focusNonce={focusTarget?.nonce}
+            />
+          )}
           {activeTab === 'inventory' && <InventoryView />}
           {activeTab === 'activities' && (
             <ActivitiesView
@@ -181,6 +195,8 @@ function MiaAppShell() {
                 setIsProposeOpen(true);
               }}
               onEditActivity={(act) => setEditingActivity(act)}
+              focusActivityId={focusTarget?.tab === 'activities' ? focusTarget.id : null}
+              focusNonce={focusTarget?.nonce}
             />
           )}
         </main>

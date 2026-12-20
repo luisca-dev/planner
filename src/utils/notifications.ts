@@ -4,6 +4,7 @@ export interface MiaNotification {
   id: string;
   kind: 'activity' | 'team';
   targetTab: 'activities' | 'team';
+  targetId: string;
   tone: 'success' | 'warning' | 'error';
   icon: string;
   title: string;
@@ -30,6 +31,7 @@ export function buildDepartmentNotifications(
         id,
         kind: 'activity',
         targetTab: 'activities',
+        targetId: act._id,
         tone: 'success',
         icon: 'check_circle',
         title: '¡Propuesta aprobada!',
@@ -42,6 +44,7 @@ export function buildDepartmentNotifications(
         id,
         kind: 'activity',
         targetTab: 'activities',
+        targetId: act._id,
         tone: 'warning',
         icon: 'rate_review',
         title: 'Propuesta observada',
@@ -54,6 +57,7 @@ export function buildDepartmentNotifications(
         id,
         kind: 'activity',
         targetTab: 'activities',
+        targetId: act._id,
         tone: 'error',
         icon: 'cancel',
         title: 'Propuesta rechazada / cancelada',
@@ -74,6 +78,7 @@ export function buildDepartmentNotifications(
         id,
         kind: 'team',
         targetTab: 'team',
+        targetId: member._id,
         tone: 'success',
         icon: 'how_to_reg',
         title: 'Miembro aprobado',
@@ -85,6 +90,7 @@ export function buildDepartmentNotifications(
         id,
         kind: 'team',
         targetTab: 'team',
+        targetId: member._id,
         tone: 'error',
         icon: 'person_off',
         title: 'Miembro rechazado',

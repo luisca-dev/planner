@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMia } from '../context/MiaContext';
 import { UI_LABELS } from '../constants/app';
 import type { TeamMemberDoc, TeamMemberStatus } from '../types/mia';
@@ -16,7 +16,12 @@ function isProposedStatus(status: TeamMemberStatus): boolean {
   return status === 'Propuesto' || status === 'En Junta';
 }
 
-export const TeamView: React.FC = () => {
+interface TeamViewProps {
+  focusMemberId?: string | null;
+  focusNonce?: number;
+}
+
+export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce }) => {
   const { currentDepartment, teamMembers, teamRoles, proposeTeamMember, updateTeamMember } = useMia();
   const [filter, setFilter] = useState<TeamFilter>('Todos');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -28,6 +33,24 @@ export const TeamView: React.FC = () => {
   const [profession, setProfession] = useState('');
   const [roleTitle, setRoleTitle] = useState('');
   const [saving, setSaving] = useState(false);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!focusMemberId) return;
+    setFilter('Todos');
+    setHighlightedId(focusMemberId);
+    const scrollTimer = window.setTimeout(() => {
+      const el = document.getElementById(`team-card-${focusMemberId}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedId((prev) => (prev === focusMemberId ? null : prev));
+    }, 2800);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [focusMemberId, focusNonce]);
 
   if (!currentDepartment) return null;
 
@@ -157,8 +180,13 @@ export const TeamView: React.FC = () => {
 
             return (
               <article
+                id={`team-card-${member._id}`}
                 key={member._id}
-                className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex items-center gap-gutter-sm"
+                className={`bg-light-surface-container-lowest border rounded-lg p-gutter-md flex items-center gap-gutter-sm transition-shadow ${
+                  highlightedId === member._id
+                    ? 'border-light-secondary ring-2 ring-light-secondary/40'
+                    : 'border-light-outline-variant'
+                }`}
               >
                 <div className="w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface flex items-center justify-center font-headline text-label-md shrink-0">
                   {getInitials(member.fullName)}

@@ -107,9 +107,12 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                       <span className="font-title text-title-sm text-light-on-surface truncate">
                         {item.title}
                       </span>
-                      {isUnread && (
-                        <span className="w-2 h-2 rounded-full bg-light-secondary shrink-0" aria-label="No leída" />
-                      )}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isUnread && (
+                          <span className="w-2 h-2 rounded-full bg-light-secondary" aria-label="No leída" />
+                        )}
+                        <Icon name="chevron_right" className="text-[18px] text-light-outline" />
+                      </div>
                     </div>
                     <p className="font-body text-body-sm text-light-on-surface-variant">
                       {item.message}

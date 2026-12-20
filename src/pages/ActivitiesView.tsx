@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMia } from '../context/MiaContext';
 import { ACTIVITY_STATUSES, ACTIVITY_STATUS_META } from '../constants/db';
 import { UI_LABELS } from '../constants/app';
@@ -14,6 +14,8 @@ import { StatusIcon } from '../components/StatusIcon';
 interface ActivitiesViewProps {
   onOpenPropose: () => void;
   onEditActivity: (activity: ActivityDoc) => void;
+  focusActivityId?: string | null;
+  focusNonce?: number;
 }
 
 type FilterKey = 'Todas' | ActivityStatus;
@@ -21,10 +23,30 @@ type FilterKey = 'Todas' | ActivityStatus;
 export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
   onOpenPropose,
   onEditActivity,
+  focusActivityId,
+  focusNonce,
 }) => {
   const { currentDepartment, activities, strategicPriorities, cancelActivity } = useMia();
   const [filter, setFilter] = useState<FilterKey>('Todas');
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!focusActivityId) return;
+    setFilter('Todas');
+    setHighlightedId(focusActivityId);
+    const scrollTimer = window.setTimeout(() => {
+      const el = document.getElementById(`activity-card-${focusActivityId}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedId((prev) => (prev === focusActivityId ? null : prev));
+    }, 2800);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [focusActivityId, focusNonce]);
 
   if (!currentDepartment) return null;
 
@@ -42,11 +64,14 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
 
   const tabs: { key: FilterKey; label: string; icon?: string }[] = [
     { key: 'Todas', label: `Todas (${myActivities.length})` },
-    ...ACTIVITY_STATUSES.map((status) => ({
-      key: status,
-      label: ACTIVITY_STATUS_META[status].pluralLabel,
-      icon: ACTIVITY_STATUS_META[status].icon,
-    })),
+    ...ACTIVITY_STATUSES.map((status) => {
+      const count = myActivities.filter((a) => a.status === status).length;
+      return {
+        key: status,
+        label: `${ACTIVITY_STATUS_META[status].pluralLabel} (${count})`,
+        icon: ACTIVITY_STATUS_META[status].icon,
+      };
+    }),
   ];
 
   const visible = filter === 'Todas' ? myActivities : myActivities.filter((a) => a.status === filter);
@@ -102,8 +127,13 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
             const canEditOrCancel = act.status === 'Propuesta' || act.status === 'Observada';
             return (
               <article
+                id={`activity-card-${act._id}`}
                 key={act._id}
-                className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm"
+                className={`bg-light-surface-container-lowest border rounded-lg p-gutter-md flex flex-col gap-gutter-sm transition-shadow ${
+                  highlightedId === act._id
+                    ? 'border-light-secondary ring-2 ring-light-secondary/40'
+                    : 'border-light-outline-variant'
+                }`}
               >
                 <header className="flex flex-col gap-0.5">
                   <h2 className="font-title text-title-md text-light-on-surface leading-snug">
