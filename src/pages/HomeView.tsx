@@ -22,7 +22,9 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigateTab, onOpenPropose
   const activeActivities = myActivities.filter((a) => a.status !== 'Cancelada');
   const myTeam = teamMembers.filter((m) => m.departmentId === currentDepartment._id);
 
-  const totalRequested = activeActivities.reduce((sum, a) => sum + (a.requestedBudget || 0), 0);
+  const totalPending = activeActivities
+    .filter((a) => a.status !== 'Aprobada' && a.status !== 'Completada')
+    .reduce((sum, a) => sum + (a.requestedBudget || 0), 0);
   const totalApproved = activeActivities
     .filter((a) => a.status === 'Aprobada' || a.status === 'Completada')
     .reduce((sum, a) => sum + (a.approvedBudget ?? a.requestedBudget ?? 0), 0);
@@ -136,8 +138,8 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigateTab, onOpenPropose
 
         <div className="grid grid-cols-2 gap-gutter-sm pt-2 border-t border-light-primary-container">
           <div>
-            <p className="font-label text-label-sm text-light-on-primary-container">Solicitado</p>
-            <p className="font-mono text-title-md text-blanco-puro tabular-nums">{formatCurrency(totalRequested)}</p>
+            <p className="font-label text-label-sm text-light-on-primary-container">Por aprobar</p>
+            <p className="font-mono text-title-md text-blanco-puro tabular-nums">{formatCurrency(totalPending)}</p>
           </div>
           <div>
             <p className="font-label text-label-sm text-light-on-primary-container">Aprobado</p>
