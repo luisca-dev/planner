@@ -1,4 +1,10 @@
-import type { ActivityStatus, SyncStatus } from '../types/mia';
+import type {
+  AcquisitionCategory,
+  AcquisitionPriority,
+  AcquisitionStatus,
+  ActivityStatus,
+  SyncStatus,
+} from '../types/mia';
 
 export const SYNC_STATUS_LABELS: Record<SyncStatus, string> = {
   online: 'Online',
@@ -57,6 +63,51 @@ export const ACTIVITY_STATUSES: ActivityStatus[] = [
   'Aprobada',
   'Propuesta',
   'Completada',
+  'Observada',
+  'Cancelada',
+];
+
+export const ACQUISITION_CATEGORIES: AcquisitionCategory[] = [
+  'Materiales',
+  'Equipos',
+  'Muebles',
+  'Otros implementos',
+];
+
+export const ACQUISITION_PRIORITIES: AcquisitionPriority[] = ['Alta', 'Media', 'Baja'];
+
+export const ACQUISITION_STATUS_META: Record<AcquisitionStatus, ActivityStatusMeta> = {
+  Aprobada: {
+    pluralLabel: 'Aprobadas',
+    icon: 'check_circle',
+    badgeClass: 'bg-success-container text-on-success-container',
+  },
+  Propuesta: {
+    pluralLabel: 'Propuestas',
+    icon: 'schedule',
+    badgeClass: 'bg-warning-container text-on-warning-container',
+  },
+  Comprada: {
+    pluralLabel: 'Compradas',
+    icon: 'shopping_bag',
+    badgeClass: 'bg-light-secondary-container text-light-on-secondary-container',
+  },
+  Observada: {
+    pluralLabel: 'Observadas',
+    icon: 'rate_review',
+    badgeClass: 'bg-warning-container text-on-warning-container',
+  },
+  Cancelada: {
+    pluralLabel: 'Canceladas',
+    icon: 'cancel',
+    badgeClass: 'bg-light-error-container text-light-on-error-container',
+  },
+};
+
+export const ACQUISITION_STATUSES: AcquisitionStatus[] = [
+  'Aprobada',
+  'Propuesta',
+  'Comprada',
   'Observada',
   'Cancelada',
 ];

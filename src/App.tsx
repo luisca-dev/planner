@@ -24,7 +24,7 @@ import { SettingsModal } from './pages/SettingsModal';
 import { MayordomiaDesktopShell } from './pages/desktop/MayordomiaDesktopShell';
 
 function MiaAppShell() {
-  const { ready, currentUser, currentDepartment, activities, teamMembers } = useMia();
+  const { ready, currentUser, currentDepartment, activities, teamMembers, acquisitions } = useMia();
   const [pendingUser, setPendingUser] = useState<UserDoc | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [isProposeOpen, setIsProposeOpen] = useState(false);
@@ -45,9 +45,9 @@ function MiaAppShell() {
   const notifications = useMemo(
     () =>
       currentDepartment
-        ? buildDepartmentNotifications(currentDepartment._id, activities, teamMembers)
+        ? buildDepartmentNotifications(currentDepartment._id, activities, teamMembers, acquisitions)
         : [],
-    [currentDepartment, activities, teamMembers]
+    [currentDepartment, activities, teamMembers, acquisitions]
   );
 
   const unreadNotifications = useMemo(
@@ -142,7 +142,12 @@ function MiaAppShell() {
                 focusNonce={focusTarget?.nonce}
               />
             )}
-            {activeTab === 'inventory' && <InventoryView />}
+            {activeTab === 'inventory' && (
+              <InventoryView
+                focusAcquisitionId={focusTarget?.tab === 'inventory' ? focusTarget.id : null}
+                focusNonce={focusTarget?.nonce}
+              />
+            )}
             {activeTab === 'activities' && (
               <ActivitiesView
                 onOpenPropose={() => {
@@ -187,7 +192,12 @@ function MiaAppShell() {
               focusNonce={focusTarget?.nonce}
             />
           )}
-          {activeTab === 'inventory' && <InventoryView />}
+          {activeTab === 'inventory' && (
+              <InventoryView
+                focusAcquisitionId={focusTarget?.tab === 'inventory' ? focusTarget.id : null}
+                focusNonce={focusTarget?.nonce}
+              />
+            )}
           {activeTab === 'activities' && (
             <ActivitiesView
               onOpenPropose={() => {

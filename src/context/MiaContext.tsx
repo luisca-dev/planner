@@ -69,6 +69,9 @@ function safeRemoveItem(key: string): void {
   }
 }
 import type {
+  AcquisitionCategory,
+  AcquisitionDoc,
+  AcquisitionPriority,
   ActionUnitsDoc,
   ActivityDoc,
   ActivityStatus,
@@ -136,6 +139,16 @@ export interface TeamMemberFormInput {
   roleTitle: string;
 }
 
+export interface AcquisitionFormInput {
+  name: string;
+  category: AcquisitionCategory;
+  kind: 'individual' | 'quantity';
+  quantity: number;
+  estimatedCost: number;
+  justification: string;
+  priority: AcquisitionPriority;
+}
+
 interface MiaContextValue {
   db: PouchDB.Database | null;
   ready: boolean;
@@ -143,6 +156,7 @@ interface MiaContextValue {
   departments: DepartmentDoc[];
   activities: ActivityDoc[];
   teamMembers: TeamMemberDoc[];
+  acquisitions: AcquisitionDoc[];
   spiritualReminders: SpiritualReminderDoc[];
   actionUnits: string[];
   spaces: string[];
@@ -179,6 +193,9 @@ interface MiaContextValue {
     approvalVote?: string,
     mayordomiaNote?: string
   ) => Promise<void>;
+  proposeAcquisition: (input: AcquisitionFormInput) => Promise<void>;
+  updateAcquisition: (acquisitionId: string, input: AcquisitionFormInput) => Promise<void>;
+  cancelAcquisition: (acquisitionId: string) => Promise<void>;
   reloadAllDocs: () => Promise<void>;
 }
 
@@ -198,6 +215,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [departments, setDepartments] = useState<DepartmentDoc[]>([]);
   const [activities, setActivities] = useState<ActivityDoc[]>([]);
   const [teamMembers, setTeamMembers] = useState<TeamMemberDoc[]>([]);
+  const [acquisitions, setAcquisitions] = useState<AcquisitionDoc[]>([]);
   const [spiritualReminders, setSpiritualReminders] = useState<SpiritualReminderDoc[]>([]);
   const [actionUnits, setActionUnits] = useState<string[]>([]);
   const [spaces, setSpaces] = useState<string[]>([]);
@@ -332,6 +350,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const nextDepts: DepartmentDoc[] = [];
     const nextActs: ActivityDoc[] = [];
     const nextTeam: TeamMemberDoc[] = [];
+    const nextAcquisitions: AcquisitionDoc[] = [];
     const nextReminders: SpiritualReminderDoc[] = [];
     let nextUnits: string[] | null = null;
     let nextSpaces: string[] | null = null;
@@ -349,6 +368,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         nextActs.push(act);
       }
       else if (d.type === 'team_member') nextTeam.push(d as unknown as TeamMemberDoc);
+      else if (d.type === 'acquisition') nextAcquisitions.push(d as unknown as AcquisitionDoc);
       else if (d.type === 'spiritual_reminder') {
         const rem = d as unknown as SpiritualReminderDoc;
         if (rem.active !== false) nextReminders.push(rem);
@@ -376,12 +396,14 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     nextActs.sort((a, b) => (a.approvedDate || a.requestedDate).localeCompare(b.approvedDate || b.requestedDate));
+    nextAcquisitions.sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt));
     activitiesRef.current = nextActs;
 
     setUsers(nextUsers);
     setDepartments(nextDepts);
     setActivities(nextActs);
     setTeamMembers(nextTeam);
+    setAcquisitions(nextAcquisitions);
     setSpiritualReminders(nextReminders);
     setActionUnits(nextUnits ?? []);
     setSpaces(nextSpaces ?? []);
@@ -534,6 +556,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setDepartments([]);
         setActivities([]);
         setTeamMembers([]);
+        setAcquisitions([]);
         setSpiritualReminders([]);
         setActionUnits([]);
         setSpaces([]);
@@ -851,6 +874,73 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [db, reloadAllDocs, showToast]
   );
 
+  const proposeAcquisition = useCallback(
+    async (input: AcquisitionFormInput) => {
+      if (!db || !currentUser || !currentDepartment) return;
+      const now = new Date().toISOString();
+      const doc: AcquisitionDoc = {
+        _id: `acq_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        type: 'acquisition',
+        departmentId: currentDepartment._id,
+        departmentName: currentDepartment.name,
+        name: input.name.trim(),
+        category: input.category,
+        kind: input.kind,
+        quantity: Math.max(1, Math.round(input.quantity || 1)),
+        estimatedCost: Math.max(0, input.estimatedCost || 0),
+        justification: input.justification.trim(),
+        priority: input.priority,
+        status: 'Propuesta',
+        createdBy: currentUser.username,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await db.put(doc);
+      await reloadAllDocs();
+      showToast('Propuesta de adquisición enviada', 'success');
+    },
+    [db, currentUser, currentDepartment, reloadAllDocs, showToast]
+  );
+
+  const updateAcquisition = useCallback(
+    async (acquisitionId: string, input: AcquisitionFormInput) => {
+      if (!db) return;
+      const existing = await db.get<AcquisitionDoc>(acquisitionId);
+      const updated: AcquisitionDoc = {
+        ...existing,
+        name: input.name.trim(),
+        category: input.category,
+        kind: input.kind,
+        quantity: Math.max(1, Math.round(input.quantity || 1)),
+        estimatedCost: Math.max(0, input.estimatedCost || 0),
+        approvedCost: undefined,
+        justification: input.justification.trim(),
+        priority: input.priority,
+        status: existing.status === 'Observada' ? 'Propuesta' : existing.status,
+        updatedAt: new Date().toISOString(),
+      };
+      await db.put(updated);
+      await reloadAllDocs();
+      showToast('Propuesta de adquisición actualizada', 'success');
+    },
+    [db, reloadAllDocs, showToast]
+  );
+
+  const cancelAcquisition = useCallback(
+    async (acquisitionId: string) => {
+      if (!db) return;
+      const existing = await db.get<AcquisitionDoc>(acquisitionId);
+      await db.put({
+        ...existing,
+        status: 'Cancelada',
+        updatedAt: new Date().toISOString(),
+      });
+      await reloadAllDocs();
+      showToast('Propuesta de adquisición cancelada', 'success');
+    },
+    [db, reloadAllDocs, showToast]
+  );
+
   return (
     <MiaContext.Provider
       value={{
@@ -860,6 +950,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         departments,
         activities,
         teamMembers,
+        acquisitions,
         spiritualReminders,
         actionUnits,
         spaces,
@@ -885,6 +976,9 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         proposeTeamMember,
         updateTeamMember,
         reviewTeamMembers,
+        proposeAcquisition,
+        updateAcquisition,
+        cancelAcquisition,
         reloadAllDocs,
       }}
     >

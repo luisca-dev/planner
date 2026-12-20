@@ -9,12 +9,27 @@ export type ActivityStatus =
 
 export type TeamMemberStatus = 'Propuesto' | 'Aprobado' | 'Rechazado' | 'En Junta';
 
+export type AcquisitionCategory =
+  | 'Materiales'
+  | 'Equipos'
+  | 'Muebles'
+  | 'Otros implementos';
+
+export type AcquisitionStatus =
+  | 'Propuesta'
+  | 'Aprobada'
+  | 'Observada'
+  | 'Comprada'
+  | 'Cancelada';
+
+export type AcquisitionPriority = 'Alta' | 'Media' | 'Baja';
+
 export type UserRole = 'director' | 'mayordomia' | 'tesoreria';
 
 export interface BaseDoc {
   _id: string;
   _rev?: string;
-  type: 'user' | 'department' | 'activity' | 'team_member' | 'inventory_item' | 'action_units' | 'spiritual_reminder' | 'spaces' | 'strategic_priorities' | 'team_roles';
+  type: 'user' | 'department' | 'activity' | 'team_member' | 'inventory_item' | 'acquisition' | 'action_units' | 'spiritual_reminder' | 'spaces' | 'strategic_priorities' | 'team_roles';
   createdAt: string;
   updatedAt: string;
 }
@@ -101,6 +116,24 @@ export interface InventoryItemDoc extends BaseDoc {
   availableQuantity: number;
   estimatedLifeYears: number;
   usedYears: number;
+}
+
+export interface AcquisitionDoc extends BaseDoc {
+  type: 'acquisition';
+  departmentId: string;
+  departmentName: string;
+  name: string;
+  category: AcquisitionCategory;
+  kind: 'individual' | 'quantity';
+  quantity: number;
+  estimatedCost: number;
+  approvedCost?: number;
+  justification: string;
+  priority: AcquisitionPriority;
+  status: AcquisitionStatus;
+  approvalVote?: string;
+  mayordomiaNote?: string;
+  createdBy: string;
 }
 
 export interface ActionUnitsDoc extends BaseDoc {

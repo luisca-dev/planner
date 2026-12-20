@@ -1,9 +1,9 @@
-import type { ActivityDoc, TeamMemberDoc } from '../types/mia';
+import type { AcquisitionDoc, ActivityDoc, TeamMemberDoc } from '../types/mia';
 
 export interface MiaNotification {
   id: string;
-  kind: 'activity' | 'team';
-  targetTab: 'activities' | 'team';
+  kind: 'activity' | 'team' | 'acquisition';
+  targetTab: 'activities' | 'team' | 'inventory';
   targetId: string;
   tone: 'success' | 'warning' | 'error';
   icon: string;
@@ -16,7 +16,8 @@ export interface MiaNotification {
 export function buildDepartmentNotifications(
   departmentId: string,
   activities: ActivityDoc[],
-  teamMembers: TeamMemberDoc[]
+  teamMembers: TeamMemberDoc[],
+  acquisitions: AcquisitionDoc[] = []
 ): MiaNotification[] {
   const items: MiaNotification[] = [];
 
@@ -95,6 +96,67 @@ export function buildDepartmentNotifications(
         icon: 'person_off',
         title: 'Miembro rechazado',
         message: `${member.fullName} (${member.roleTitle}) no fue aprobado(a).`,
+        updatedAt: stamp,
+      });
+    }
+  }
+
+  for (const acq of acquisitions) {
+    if (acq.departmentId !== departmentId) continue;
+    const stamp = acq.updatedAt || acq.createdAt || '';
+    const id = `${acq._id}:${acq.status}:${stamp}`;
+
+    if (acq.status === 'Aprobada') {
+      const votePart = acq.approvalVote ? ` · Voto: ${acq.approvalVote}` : '';
+      items.push({
+        id,
+        kind: 'acquisition',
+        targetTab: 'inventory',
+        targetId: acq._id,
+        tone: 'success',
+        icon: 'check_circle',
+        title: '¡Adquisición aprobada!',
+        message: `"${acq.name}" fue aprobada por Mayordomía.${votePart}`,
+        note: acq.mayordomiaNote,
+        updatedAt: stamp,
+      });
+    } else if (acq.status === 'Comprada') {
+      items.push({
+        id,
+        kind: 'acquisition',
+        targetTab: 'inventory',
+        targetId: acq._id,
+        tone: 'success',
+        icon: 'shopping_bag',
+        title: 'Adquisición comprada',
+        message: `"${acq.name}" fue marcada como comprada.`,
+        note: acq.mayordomiaNote,
+        updatedAt: stamp,
+      });
+    } else if (acq.status === 'Observada') {
+      items.push({
+        id,
+        kind: 'acquisition',
+        targetTab: 'inventory',
+        targetId: acq._id,
+        tone: 'warning',
+        icon: 'rate_review',
+        title: 'Adquisición observada',
+        message: `"${acq.name}" requiere ajustes antes de aprobarse.`,
+        note: acq.mayordomiaNote,
+        updatedAt: stamp,
+      });
+    } else if (acq.status === 'Cancelada') {
+      items.push({
+        id,
+        kind: 'acquisition',
+        targetTab: 'inventory',
+        targetId: acq._id,
+        tone: 'error',
+        icon: 'cancel',
+        title: 'Adquisición rechazada / cancelada',
+        message: `"${acq.name}" fue marcada como cancelada.`,
+        note: acq.mayordomiaNote,
         updatedAt: stamp,
       });
     }
