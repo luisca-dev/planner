@@ -10,12 +10,55 @@ function safeGetItem(key: string): string | null {
   }
 }
 
-function safeSetItem(key: string, value: string): void {
+function safeSetItemOk(key: string, value: string): boolean {
   try {
     localStorage.setItem(key, value);
+    return true;
   } catch {
     // Ignore storage quota / privacy mode errors
+    return false;
   }
+}
+
+function parseMagicLinkFromLocation(): string | null {
+  try {
+    const rawHash = window.location.hash.replace(/^#\/?/, '').split('?')[0].trim();
+    const rawQuery = (new URLSearchParams(window.location.search).get('db') || '').trim();
+    const candidate = rawHash || rawQuery;
+    if (!candidate) return null;
+
+    const tries = [candidate];
+    try {
+      const decoded = decodeURIComponent(candidate);
+      if (decoded !== candidate) tries.push(decoded);
+    } catch {
+      // Ignore malformed URI sequences
+    }
+
+    for (const token of tries) {
+      const decompressed = LZString.decompressFromEncodedURIComponent(token);
+      if (decompressed) {
+        const clean = decompressed.trim();
+        if (clean.startsWith('http://') || clean.startsWith('https://')) {
+          return clean;
+        }
+      }
+    }
+  } catch {
+    // Ignore location parsing errors
+  }
+  return null;
+}
+
+function getLocalDbName(remoteUrl: string | null): string {
+  const clean = (remoteUrl || '').trim();
+  if (!clean) return DB_NAME;
+  let hash = 2166136261;
+  for (let i = 0; i < clean.length; i++) {
+    hash ^= clean.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${DB_NAME}_${(hash >>> 0).toString(36)}`;
 }
 
 function safeRemoveItem(key: string): void {
@@ -163,10 +206,16 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
     safeGetItem(LS_SESSION_USER)
   );
+  const [remoteDbUrl, setRemoteDbUrl] = useState<string | null>(() => {
+    const fromLink = parseMagicLinkFromLocation();
+    if (fromLink) return fromLink;
+    const saved = safeGetItem(LS_REMOTE_DB);
+    return saved ? saved.trim() || null : null;
+  });
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
   const [syncError, setSyncError] = useState<string | null>(null);
   const [isRemoteLocked, setIsRemoteLocked] = useState<boolean>(
-    () => safeGetItem(LS_REMOTE_DB_LOCKED) === '1'
+    () => Boolean(parseMagicLinkFromLocation()) || safeGetItem(LS_REMOTE_DB_LOCKED) === '1'
   );
   const [syncTrigger, setSyncTrigger] = useState(0);
   const [idbUnavailable, setIdbUnavailable] = useState(false);
@@ -175,7 +224,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const activitiesRef = useRef<ActivityDoc[]>([]);
   const currentUserRef = useRef<UserDoc | null>(null);
   const syncHandlerRef = useRef<PouchDB.Replication.Sync<Record<string, unknown>> | null>(null);
-  const shouldResetLocalDbRef = useRef(false);
+  const switchRemoteDbRef = useRef<(newUrl: string | null) => Promise<void>>(async () => {});
 
   const showToast = useCallback((message: string, type: ToastMessage['type'] = 'success') => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -189,33 +238,47 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSyncTrigger((n) => n + 1);
   }, []);
 
-  // 1. Parse /#<LZString> (or legacy ?db=<LZString>) magic link on first load
+  // 1. Parse /#<LZString> (or legacy ?db=<LZString>) magic link on load & hashchange
   useEffect(() => {
-    const hashParam = window.location.hash.replace(/^#\/?/, '');
-    const dbParam = hashParam || new URLSearchParams(window.location.search).get('db');
-    if (dbParam) {
-      try {
-        const decompressedUrl = LZString.decompressFromEncodedURIComponent(dbParam);
-        if (decompressedUrl && (decompressedUrl.startsWith('http://') || decompressedUrl.startsWith('https://'))) {
-          const prevUrl = (safeGetItem(LS_REMOTE_DB) || '').trim();
-          const nextUrl = decompressedUrl.trim();
-          if (nextUrl !== prevUrl) {
-            shouldResetLocalDbRef.current = true;
-            safeRemoveItem(LS_SESSION_USER);
-            setCurrentUserId(null);
-          }
-          safeSetItem(LS_REMOTE_DB, nextUrl);
-          safeSetItem(LS_REMOTE_DB_LOCKED, '1');
-          setIsRemoteLocked(true);
-          setSyncTrigger((n) => n + 1);
-          showToast('¡Base de datos remota configurada automáticamente!', 'success');
-          window.history.replaceState({}, document.title, window.location.pathname);
-        }
-      } catch (err) {
-        console.error(err);
+    const applyMagicLinkFromLocation = (isHashChange: boolean) => {
+      const hasToken =
+        Boolean(window.location.hash.replace(/^#\/?/, '').trim()) ||
+        Boolean(new URLSearchParams(window.location.search).get('db'));
+      if (!hasToken) return;
+
+      const nextUrl = parseMagicLinkFromLocation();
+      if (!nextUrl) {
         showToast('Error al leer enlace compartido de base de datos', 'error');
+        return;
       }
-    }
+
+      const prevUrl = (safeGetItem(LS_REMOTE_DB) || '').trim();
+      if (!isHashChange && prevUrl !== '' && nextUrl !== prevUrl) {
+        safeRemoveItem(LS_SESSION_USER);
+        setCurrentUserId(null);
+      }
+
+      const storedUrl = safeSetItemOk(LS_REMOTE_DB, nextUrl);
+      safeSetItemOk(LS_REMOTE_DB_LOCKED, '1');
+      setRemoteDbUrl(nextUrl);
+      setIsRemoteLocked(true);
+
+      if (storedUrl) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+
+      if (isHashChange) {
+        void switchRemoteDbRef.current(nextUrl);
+      } else {
+        setSyncTrigger((n) => n + 1);
+      }
+      showToast('¡Base de datos remota configurada automáticamente!', 'success');
+    };
+
+    applyMagicLinkFromLocation(false);
+    const onHashChange = () => applyMagicLinkFromLocation(true);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, [showToast]);
 
   // 2. Initialize PouchDB (with direct remote HTTP fallback for Safari Private Browsing)
@@ -224,21 +287,8 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const openDb = async () => {
       try {
-        if (shouldResetLocalDbRef.current) {
-          shouldResetLocalDbRef.current = false;
-          try {
-            const oldDb = new PouchDB(DB_NAME);
-            await Promise.race([
-              oldDb.destroy(),
-              new Promise((_, reject) =>
-                setTimeout(() => reject(new Error('IndexedDB destroy timeout')), 2000)
-              ),
-            ]);
-          } catch {
-            // Ignore destroy errors when resetting before sync
-          }
-        }
-        const idb = new PouchDB(DB_NAME);
+        const initialUrl = parseMagicLinkFromLocation() || safeGetItem(LS_REMOTE_DB);
+        const idb = new PouchDB(getLocalDbName(initialUrl));
         await Promise.race([
           idb.info(),
           new Promise((_, reject) =>
@@ -253,7 +303,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         console.warn('IndexedDB unavailable, using direct remote fallback:', err);
         if (cancelled) return;
         setIdbUnavailable(true);
-        const remoteUrl = safeGetItem(LS_REMOTE_DB);
+        const remoteUrl = parseMagicLinkFromLocation() || safeGetItem(LS_REMOTE_DB);
         if (remoteUrl) {
           const remoteOnlyDb = new PouchDB(remoteUrl, { skip_setup: true });
           setDb(remoteOnlyDb);
@@ -391,7 +441,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // 4. Live bidirectional CouchDB sync (or direct remote switch when IndexedDB is unavailable)
   useEffect(() => {
-    const remoteUrl = safeGetItem(LS_REMOTE_DB);
+    const remoteUrl = remoteDbUrl || safeGetItem(LS_REMOTE_DB);
 
     if (idbUnavailable) {
       if (remoteUrl) {
@@ -458,23 +508,25 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         syncHandlerRef.current = null;
       }
     };
-  }, [db, idbUnavailable, syncTrigger]);
+  }, [db, idbUnavailable, remoteDbUrl, syncTrigger]);
 
   const switchRemoteDb = useCallback(
     async (newUrl: string | null) => {
-      const prevUrl = (safeGetItem(LS_REMOTE_DB) || '').trim();
+      const prevUrl = (safeGetItem(LS_REMOTE_DB) || remoteDbUrl || '').trim();
       const nextUrl = (newUrl || '').trim();
 
       syncHandlerRef.current?.cancel();
       syncHandlerRef.current = null;
 
       if (nextUrl) {
-        safeSetItem(LS_REMOTE_DB, nextUrl);
+        safeSetItemOk(LS_REMOTE_DB, nextUrl);
+        setRemoteDbUrl(nextUrl);
       } else {
         safeRemoveItem(LS_REMOTE_DB);
+        setRemoteDbUrl(null);
       }
 
-      if (nextUrl && nextUrl !== prevUrl) {
+      if (nextUrl !== prevUrl) {
         safeRemoveItem(LS_SESSION_USER);
         setCurrentUserId(null);
         activitiesRef.current = [];
@@ -489,22 +541,17 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setTeamRoles([]);
 
         if (!idbUnavailable) {
-          if (db) {
-            try {
-              await db.destroy();
-            } catch {
-              // Ignore destroy errors before opening fresh local DB
-            }
-          }
-          const freshDb = new PouchDB(DB_NAME);
-          setDb(freshDb);
+          const nextDb = new PouchDB(getLocalDbName(nextUrl || null));
+          setDb(nextDb);
         }
       }
 
       setSyncTrigger((n) => n + 1);
     },
-    [db, idbUnavailable]
+    [idbUnavailable, remoteDbUrl]
   );
+
+  switchRemoteDbRef.current = switchRemoteDb;
 
   const currentUser = users.find((u) => u._id === currentUserId) || null;
   currentUserRef.current = currentUser;
@@ -526,7 +573,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (user: UserDoc, credential: string, mode: 'dni' | 'phone'): boolean => {
       if (mode === 'phone') {
         if (user.phone && matchesPhone(credential, user.phone)) {
-          safeSetItem(LS_SESSION_USER, user._id);
+          safeSetItemOk(LS_SESSION_USER, user._id);
           setCurrentUserId(user._id);
           return true;
         }
@@ -535,7 +582,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const inDigits = credential.replace(/\D/g, '');
       const expectedDigits = (user.dni || '').replace(/\D/g, '');
       if (inDigits && expectedDigits && inDigits === expectedDigits) {
-        safeSetItem(LS_SESSION_USER, user._id);
+        safeSetItemOk(LS_SESSION_USER, user._id);
         setCurrentUserId(user._id);
         return true;
       }

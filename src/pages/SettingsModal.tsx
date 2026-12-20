@@ -1,10 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import JSZip from 'jszip';
 import LZString from 'lz-string';
-import PouchDB from 'pouchdb-browser';
 import { useMia } from '../context/MiaContext';
 import {
-  DB_NAME,
   EXPORT_FILENAME_PREFIX,
   LS_REMOTE_DB,
   LS_SESSION_USER,
@@ -58,7 +56,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     try {
       await switchRemoteDb(clean || null);
       if (clean && clean !== prevUrl) {
-        showToast('Base de datos local limpiada; sincronizando nueva DB...', 'success');
+        showToast('Conectando a la nueva base de datos...', 'success');
       } else {
         onClose();
       }
@@ -137,9 +135,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   const handleNukeDb = async () => {
     if (!db) return;
-    await db.destroy();
+    try {
+      await Promise.race([
+        db.destroy(),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('IndexedDB destroy timeout')), 2000)
+        ),
+      ]);
+    } catch {
+      // Reload even if another tab holds an IndexedDB lock
+    }
     localStorage.removeItem(LS_SESSION_USER);
-    new PouchDB(DB_NAME);
     window.location.reload();
   };
 
