@@ -122,14 +122,19 @@ export const MayordomiaActivitiesDesktop: React.FC = () => {
   const activityFlags = useMemo(() => {
     const flags = new Map<string, { hasConflict: boolean; overBudget: boolean }>();
     for (const act of activities) {
-      const hasConflict = findActivityConflicts(act, activities).length > 0;
+      const isApprovedOrDone = act.status === 'Aprobada' || act.status === 'Completada';
+      const rawConflicts = findActivityConflicts(act, activities);
+      const relevantConflicts = isApprovedOrDone
+        ? rawConflicts.filter((c) => c.status === 'Aprobada' || c.status === 'Completada')
+        : rawConflicts;
+      const hasConflict = relevantConflicts.length > 0;
+
       const dept = deptById.get(act.departmentId);
       const maxBudget = dept?.maxBudget ?? 0;
       const baseApproved = deptApprovedBaseMap.get(act.departmentId) || 0;
-      const isAlreadyCounted = act.status === 'Aprobada' || act.status === 'Completada';
       const thisAmount = act.approvedBudget ?? act.requestedBudget;
-      const projected = isAlreadyCounted ? baseApproved : baseApproved + thisAmount;
-      const overBudget = maxBudget > 0 && projected > maxBudget;
+      const projected = isApprovedOrDone ? baseApproved : baseApproved + thisAmount;
+      const overBudget = !isApprovedOrDone && maxBudget > 0 && projected > maxBudget;
       flags.set(act._id, { hasConflict, overBudget });
     }
     return flags;
