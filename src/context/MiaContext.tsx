@@ -113,6 +113,7 @@ interface MiaContextValue {
   toasts: ToastMessage[];
   showToast: (message: string, type?: ToastMessage['type']) => void;
   triggerSync: () => void;
+  switchRemoteDb: (newUrl: string | null) => Promise<void>;
   loginStep1Lookup: (username: string) => UserDoc | null;
   loginStep2Verify: (user: UserDoc, credential: string, mode: 'dni' | 'phone') => boolean;
   completeUserProfile: (data: {
@@ -173,6 +174,8 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const activitiesRef = useRef<ActivityDoc[]>([]);
   const currentUserRef = useRef<UserDoc | null>(null);
+  const syncHandlerRef = useRef<PouchDB.Replication.Sync<Record<string, unknown>> | null>(null);
+  const shouldResetLocalDbRef = useRef(false);
 
   const showToast = useCallback((message: string, type: ToastMessage['type'] = 'success') => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -194,7 +197,14 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const decompressedUrl = LZString.decompressFromEncodedURIComponent(dbParam);
         if (decompressedUrl && (decompressedUrl.startsWith('http://') || decompressedUrl.startsWith('https://'))) {
-          safeSetItem(LS_REMOTE_DB, decompressedUrl);
+          const prevUrl = (safeGetItem(LS_REMOTE_DB) || '').trim();
+          const nextUrl = decompressedUrl.trim();
+          if (nextUrl !== prevUrl) {
+            shouldResetLocalDbRef.current = true;
+            safeRemoveItem(LS_SESSION_USER);
+            setCurrentUserId(null);
+          }
+          safeSetItem(LS_REMOTE_DB, nextUrl);
           safeSetItem(LS_REMOTE_DB_LOCKED, '1');
           setIsRemoteLocked(true);
           setSyncTrigger((n) => n + 1);
@@ -214,6 +224,20 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const openDb = async () => {
       try {
+        if (shouldResetLocalDbRef.current) {
+          shouldResetLocalDbRef.current = false;
+          try {
+            const oldDb = new PouchDB(DB_NAME);
+            await Promise.race([
+              oldDb.destroy(),
+              new Promise((_, reject) =>
+                setTimeout(() => reject(new Error('IndexedDB destroy timeout')), 2000)
+              ),
+            ]);
+          } catch {
+            // Ignore destroy errors when resetting before sync
+          }
+        }
         const idb = new PouchDB(DB_NAME);
         await Promise.race([
           idb.info(),
@@ -426,10 +450,61 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSyncError(err instanceof Error ? err.message : 'Error de sincronización');
       });
 
+    syncHandlerRef.current = syncHandler;
+
     return () => {
       syncHandler.cancel();
+      if (syncHandlerRef.current === syncHandler) {
+        syncHandlerRef.current = null;
+      }
     };
   }, [db, idbUnavailable, syncTrigger]);
+
+  const switchRemoteDb = useCallback(
+    async (newUrl: string | null) => {
+      const prevUrl = (safeGetItem(LS_REMOTE_DB) || '').trim();
+      const nextUrl = (newUrl || '').trim();
+
+      syncHandlerRef.current?.cancel();
+      syncHandlerRef.current = null;
+
+      if (nextUrl) {
+        safeSetItem(LS_REMOTE_DB, nextUrl);
+      } else {
+        safeRemoveItem(LS_REMOTE_DB);
+      }
+
+      if (nextUrl && nextUrl !== prevUrl) {
+        safeRemoveItem(LS_SESSION_USER);
+        setCurrentUserId(null);
+        activitiesRef.current = [];
+        setUsers([]);
+        setDepartments([]);
+        setActivities([]);
+        setTeamMembers([]);
+        setSpiritualReminders([]);
+        setActionUnits([]);
+        setSpaces([]);
+        setStrategicPriorities([]);
+        setTeamRoles([]);
+
+        if (!idbUnavailable) {
+          if (db) {
+            try {
+              await db.destroy();
+            } catch {
+              // Ignore destroy errors before opening fresh local DB
+            }
+          }
+          const freshDb = new PouchDB(DB_NAME);
+          setDb(freshDb);
+        }
+      }
+
+      setSyncTrigger((n) => n + 1);
+    },
+    [db, idbUnavailable]
+  );
 
   const currentUser = users.find((u) => u._id === currentUserId) || null;
   currentUserRef.current = currentUser;
@@ -751,6 +826,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toasts,
         showToast,
         triggerSync,
+        switchRemoteDb,
         loginStep1Lookup,
         loginStep2Verify,
         completeUserProfile,

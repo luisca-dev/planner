@@ -20,10 +20,14 @@ interface SettingsModalProps {
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
-  const { db, currentUser, syncStatus, syncError, triggerSync, showToast, reloadAllDocs } = useMia();
+  const { db, currentUser, users, isRemoteLocked, syncStatus, syncError, switchRemoteDb, showToast, reloadAllDocs } = useMia();
   const isMayordomia = currentUser?.role === 'mayordomia';
+  const isEmptyDb = users.length === 0;
+  const canBootstrapImport = !isMayordomia && !isRemoteLocked && isEmptyDb;
   const [remoteUrl, setRemoteUrl] = useState('');
   const [shareUrl, setShareUrl] = useState('');
+  const [savingUrl, setSavingUrl] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [isConfirmNukeOpen, setIsConfirmNukeOpen] = useState(false);
 
   useEffect(() => {
@@ -43,20 +47,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   if (!isOpen) return null;
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const clean = remoteUrl.trim();
-    if (clean) {
-      if (!clean.startsWith('http://') && !clean.startsWith('https://')) {
-        showToast('La URL debe empezar con http:// o https://', 'error');
-        return;
+    if (clean && !clean.startsWith('http://') && !clean.startsWith('https://')) {
+      showToast('La URL debe empezar con http:// o https://', 'error');
+      return;
+    }
+    const prevUrl = (localStorage.getItem(LS_REMOTE_DB) || '').trim();
+    setSavingUrl(true);
+    try {
+      await switchRemoteDb(clean || null);
+      if (clean && clean !== prevUrl) {
+        showToast('Base de datos local limpiada; sincronizando nueva DB...', 'success');
+      } else {
+        onClose();
       }
-      localStorage.setItem(LS_REMOTE_DB, clean);
-      triggerSync();
-      onClose();
-    } else {
-      localStorage.removeItem(LS_REMOTE_DB);
-      triggerSync();
-      onClose();
+    } finally {
+      setSavingUrl(false);
     }
   };
 
@@ -94,6 +101,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !db) return;
+    setImporting(true);
     try {
       const zip = await JSZip.loadAsync(file);
       const entry = zip.file('mia_docs.json');
@@ -115,10 +123,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
       }
       await reloadAllDocs();
       showToast(`Importados ${docs.length} registros`, 'success');
+      if (canBootstrapImport) {
+        onClose();
+      }
     } catch (err) {
       console.error(err);
       showToast('Error al importar respaldo', 'error');
     } finally {
+      setImporting(false);
       e.target.value = '';
     }
   };
@@ -167,9 +179,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
           <button
             type="button"
             onClick={handleSave}
-            className="w-full py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg"
+            disabled={savingUrl}
+            className="w-full py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg disabled:opacity-60"
           >
-            Guardar y sincronizar
+            {savingUrl ? 'Cambiando base de datos...' : 'Guardar y sincronizar'}
           </button>
 
           {isMayordomia && shareUrl && (
@@ -196,6 +209,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
           )}
         </div>
 
+        {canBootstrapImport && (
+          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+            <div className="flex items-start gap-2">
+              <Icon name="upload_file" className="text-[20px] text-light-secondary shrink-0 mt-0.5" />
+              <div className="flex flex-col gap-0.5">
+                <span className="font-label text-label-md text-light-on-surface">
+                  Inicializar base de datos vacía
+                </span>
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  No hay usuarios registrados aún. Sube el archivo .zip inicial para poblar esta base de datos.
+                </p>
+              </div>
+            </div>
+            <label
+              className={`w-full py-2.5 px-3 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md flex items-center justify-center gap-1.5 ${
+                importing || syncStatus === 'syncing' ? 'opacity-60 pointer-events-none' : 'cursor-pointer'
+              }`}
+            >
+              <Icon name="upload" className="text-[18px]" />
+              {importing ? 'Importando...' : 'Importar .zip inicial'}
+              <input
+                type="file"
+                accept=".zip"
+                disabled={importing || syncStatus === 'syncing'}
+                onChange={handleImport}
+                className="hidden"
+              />
+            </label>
+          </div>
+        )}
+
         {isMayordomia && (
           <>
             {/* Respaldo y utilidades (solo Mayordomía) */}
@@ -209,10 +253,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 Exportar .zip
               </button>
 
-              <label className="py-2.5 px-3 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-md text-light-on-surface flex items-center justify-center gap-1.5 cursor-pointer">
+              <label
+                className={`py-2.5 px-3 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-md text-light-on-surface flex items-center justify-center gap-1.5 ${
+                  importing ? 'opacity-60 pointer-events-none' : 'cursor-pointer'
+                }`}
+              >
                 <Icon name="upload" className="text-[18px]" />
-                Importar .zip
-                <input type="file" accept=".zip" onChange={handleImport} className="hidden" />
+                {importing ? 'Importando...' : 'Importar .zip'}
+                <input type="file" accept=".zip" disabled={importing} onChange={handleImport} className="hidden" />
               </label>
             </div>
 
