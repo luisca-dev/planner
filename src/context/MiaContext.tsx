@@ -122,6 +122,7 @@ export interface ActivityFormInput {
   externalLocation?: string;
   strategicPriorityIds: string[];
   requestedBudget: number;
+  collaboratorDepartmentIds?: string[];
 }
 
 export interface ActivityReviewInput {
@@ -671,8 +672,19 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         input.recurrence && input.recurrence.frequency !== 'none'
           ? input.recurrence
           : undefined;
-      const doc: ActivityDoc = {
-        _id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      const collaboratorIds = Array.from(
+        new Set(
+          (input.collaboratorDepartmentIds || []).filter(
+            (id) => id && id !== currentDepartment._id
+          )
+        )
+      );
+      const organizerId = `act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const isJoint = collaboratorIds.length > 0;
+      const spaceLabel = formatSpacesLabel(input.spaces, trimmedExternalLocation);
+
+      const organizerDoc: ActivityDoc = {
+        _id: organizerId,
         type: 'activity',
         departmentId: currentDepartment._id,
         departmentName: currentDepartment.name,
@@ -685,28 +697,107 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         startTime: input.allDay ? undefined : input.startTime,
         endTime: input.allDay ? undefined : input.endTime,
         allDay: Boolean(input.allDay),
-        space: formatSpacesLabel(input.spaces, trimmedExternalLocation),
+        space: spaceLabel,
         spaces: input.spaces,
         externalLocation: trimmedExternalLocation,
         strategicPriorityId: input.strategicPriorityIds[0],
         strategicPriorityIds: input.strategicPriorityIds,
         requestedBudget: input.requestedBudget,
         status: 'Propuesta',
+        ...(isJoint
+          ? {
+              jointGroupId: organizerId,
+              jointRole: 'organizer' as const,
+              collaboratorDepartmentIds: collaboratorIds,
+            }
+          : {}),
         createdBy: currentUser.username,
         createdAt: now,
         updatedAt: now,
       };
-      await db.put(doc);
+
+      if (isJoint) {
+        const deptMap = new Map(departments.map((d) => [d._id, d]));
+        const validCollabIds: string[] = [];
+        const collabDocs: ActivityDoc[] = [];
+
+        collaboratorIds.forEach((collabDeptId, idx) => {
+          const collabDept = deptMap.get(collabDeptId);
+          if (!collabDept) return;
+          validCollabIds.push(collabDept._id);
+          collabDocs.push({
+            _id: `act_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+            type: 'activity',
+            departmentId: collabDept._id,
+            departmentName: collabDept.name,
+            title: organizerDoc.title,
+            description: '',
+            requestedDate: organizerDoc.requestedDate,
+            requestedEndDate: organizerDoc.requestedEndDate,
+            recurrence: organizerDoc.recurrence,
+            timeSlot: organizerDoc.timeSlot,
+            startTime: organizerDoc.startTime,
+            endTime: organizerDoc.endTime,
+            allDay: organizerDoc.allDay,
+            space: organizerDoc.space,
+            spaces: organizerDoc.spaces,
+            externalLocation: organizerDoc.externalLocation,
+            strategicPriorityId: organizerDoc.strategicPriorityId,
+            strategicPriorityIds: organizerDoc.strategicPriorityIds,
+            requestedBudget: 0,
+            status: 'Propuesta',
+            jointGroupId: organizerId,
+            jointRole: 'collaborator',
+            parentActivityId: organizerId,
+            organizerDepartmentId: currentDepartment._id,
+            organizerDepartmentName: currentDepartment.name,
+            createdBy: currentUser.username,
+            createdAt: now,
+            updatedAt: now,
+          });
+        });
+
+        if (collabDocs.length > 0) {
+          organizerDoc.collaboratorDepartmentIds = validCollabIds;
+          await db.bulkDocs([organizerDoc, ...collabDocs]);
+          await reloadAllDocs();
+          showToast('Actividad en conjunto enviada a Mayordomía y departamentos invitados', 'success');
+          return;
+        }
+        delete organizerDoc.jointGroupId;
+        delete organizerDoc.jointRole;
+        delete organizerDoc.collaboratorDepartmentIds;
+      }
+
+      await db.put(organizerDoc);
       await reloadAllDocs();
       showToast('Propuesta enviada a Mayordomía', 'success');
     },
-    [db, currentUser, currentDepartment, reloadAllDocs, showToast]
+    [db, currentUser, currentDepartment, departments, reloadAllDocs, showToast]
   );
 
   const updateActivity = useCallback(
     async (activityId: string, input: ActivityFormInput) => {
       if (!db) return;
       const existing = await db.get<ActivityDoc>(activityId);
+      const now = new Date().toISOString();
+
+      // Collaborator can only update their own participation description & individual budget
+      if (existing.jointRole === 'collaborator') {
+        const updatedCollab: ActivityDoc = {
+          ...existing,
+          description: input.description.trim(),
+          requestedBudget: input.requestedBudget,
+          approvedBudget: undefined,
+          status: existing.status === 'Observada' ? 'Propuesta' : existing.status,
+          updatedAt: now,
+        };
+        await db.put(updatedCollab);
+        await reloadAllDocs();
+        showToast('Presupuesto individual actualizado', 'success');
+        return;
+      }
+
       const endDate =
         input.requestedEndDate && input.requestedEndDate > input.requestedDate
           ? input.requestedEndDate
@@ -718,6 +809,20 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         input.recurrence && input.recurrence.frequency !== 'none'
           ? input.recurrence
           : undefined;
+      const deptMap = new Map(departments.map((d) => [d._id, d]));
+      const nextCollabIds = Array.from(
+        new Set(
+          (input.collaboratorDepartmentIds || []).filter(
+            (id) => id && id !== existing.departmentId && deptMap.has(id)
+          )
+        )
+      );
+      const jointGroupId =
+        existing.jointGroupId || (nextCollabIds.length > 0 ? existing._id : undefined);
+      const jointRole =
+        nextCollabIds.length > 0 || existing.jointGroupId ? ('organizer' as const) : undefined;
+      const spaceLabel = formatSpacesLabel(input.spaces, trimmedExternalLocation);
+
       const updated: ActivityDoc = {
         ...existing,
         title: input.title.trim(),
@@ -729,7 +834,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         startTime: input.allDay ? undefined : input.startTime,
         endTime: input.allDay ? undefined : input.endTime,
         allDay: Boolean(input.allDay),
-        space: formatSpacesLabel(input.spaces, trimmedExternalLocation),
+        space: spaceLabel,
         spaces: input.spaces,
         externalLocation: trimmedExternalLocation,
         strategicPriorityId: input.strategicPriorityIds[0],
@@ -738,24 +843,180 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         approvedDate: undefined,
         approvedEndDate: undefined,
         approvedBudget: undefined,
+        jointGroupId,
+        jointRole,
+        collaboratorDepartmentIds: jointGroupId ? nextCollabIds : undefined,
         status: existing.status === 'Observada' ? 'Propuesta' : existing.status,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       };
-      await db.put(updated);
+
+      if (!jointGroupId) {
+        await db.put(updated);
+        await reloadAllDocs();
+        showToast('Propuesta actualizada', 'success');
+        return;
+      }
+
+      const allResult = await db.allDocs({ include_docs: true });
+      const groupCollabs = allResult.rows
+        .map((r) => r.doc as unknown as ActivityDoc | undefined)
+        .filter(
+          (d): d is ActivityDoc =>
+            Boolean(d && d.type === 'activity' && d.jointGroupId === jointGroupId && d._id !== existing._id)
+        );
+
+      const nextSet = new Set(nextCollabIds);
+      const activeCollabByDept = new Map<string, ActivityDoc>();
+      const docsToWrite: ActivityDoc[] = [updated];
+
+      for (const collab of groupCollabs) {
+        if (nextSet.has(collab.departmentId)) {
+          if (collab.status !== 'Cancelada') {
+            activeCollabByDept.set(collab.departmentId, collab);
+            if (collab.status !== 'Completada') {
+              docsToWrite.push({
+                ...collab,
+                title: updated.title,
+                requestedDate: updated.requestedDate,
+                requestedEndDate: updated.requestedEndDate,
+                recurrence: updated.recurrence,
+                timeSlot: updated.timeSlot,
+                startTime: updated.startTime,
+                endTime: updated.endTime,
+                allDay: updated.allDay,
+                space: updated.space,
+                spaces: updated.spaces,
+                externalLocation: updated.externalLocation,
+                strategicPriorityId: updated.strategicPriorityId,
+                strategicPriorityIds: updated.strategicPriorityIds,
+                updatedAt: now,
+              });
+            }
+          }
+        } else if (collab.status !== 'Cancelada') {
+          docsToWrite.push({
+            ...collab,
+            status: 'Cancelada',
+            mayordomiaNote: 'Removido de la actividad en conjunto por el organizador',
+            updatedAt: now,
+          });
+        }
+      }
+
+      const actorUsername = currentUser?.username || existing.createdBy;
+      nextCollabIds.forEach((collabDeptId, idx) => {
+        if (activeCollabByDept.has(collabDeptId)) return;
+        const collabDept = deptMap.get(collabDeptId);
+        if (!collabDept) return;
+        docsToWrite.push({
+          _id: `act_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+          type: 'activity',
+          departmentId: collabDept._id,
+          departmentName: collabDept.name,
+          title: updated.title,
+          description: '',
+          requestedDate: updated.requestedDate,
+          requestedEndDate: updated.requestedEndDate,
+          recurrence: updated.recurrence,
+          timeSlot: updated.timeSlot,
+          startTime: updated.startTime,
+          endTime: updated.endTime,
+          allDay: updated.allDay,
+          space: updated.space,
+          spaces: updated.spaces,
+          externalLocation: updated.externalLocation,
+          strategicPriorityId: updated.strategicPriorityId,
+          strategicPriorityIds: updated.strategicPriorityIds,
+          requestedBudget: 0,
+          status: 'Propuesta',
+          jointGroupId,
+          jointRole: 'collaborator',
+          parentActivityId: existing._id,
+          organizerDepartmentId: existing.departmentId,
+          organizerDepartmentName: existing.departmentName,
+          createdBy: actorUsername,
+          createdAt: now,
+          updatedAt: now,
+        });
+      });
+
+      await db.bulkDocs(docsToWrite);
       await reloadAllDocs();
       showToast('Propuesta actualizada', 'success');
     },
-    [db, reloadAllDocs, showToast]
+    [db, departments, currentUser, reloadAllDocs, showToast]
   );
 
   const cancelActivity = useCallback(
     async (activityId: string) => {
       if (!db) return;
       const existing = await db.get<ActivityDoc>(activityId);
+      const now = new Date().toISOString();
+
+      if (existing.jointRole === 'organizer' && existing.jointGroupId) {
+        const allResult = await db.allDocs({ include_docs: true });
+        const docsToWrite: ActivityDoc[] = [
+          {
+            ...existing,
+            status: 'Cancelada',
+            updatedAt: now,
+          },
+        ];
+        for (const row of allResult.rows) {
+          const doc = row.doc as unknown as ActivityDoc | undefined;
+          if (
+            doc &&
+            doc.type === 'activity' &&
+            doc.jointGroupId === existing.jointGroupId &&
+            doc._id !== existing._id &&
+            doc.status !== 'Cancelada'
+          ) {
+            docsToWrite.push({
+              ...doc,
+              status: 'Cancelada',
+              mayordomiaNote: doc.mayordomiaNote || 'Cancelada por el departamento organizador',
+              updatedAt: now,
+            });
+          }
+        }
+        await db.bulkDocs(docsToWrite);
+        await reloadAllDocs();
+        showToast('Actividad en conjunto cancelada', 'success');
+        return;
+      }
+
+      if (existing.jointRole === 'collaborator' && existing.parentActivityId) {
+        const docsToWrite: ActivityDoc[] = [
+          {
+            ...existing,
+            status: 'Cancelada',
+            updatedAt: now,
+          },
+        ];
+        try {
+          const parent = await db.get<ActivityDoc>(existing.parentActivityId);
+          if (parent.collaboratorDepartmentIds?.includes(existing.departmentId)) {
+            docsToWrite.push({
+              ...parent,
+              collaboratorDepartmentIds: parent.collaboratorDepartmentIds.filter(
+                (id) => id !== existing.departmentId
+              ),
+              updatedAt: now,
+            });
+          }
+        } catch {
+          // Parent might not exist locally
+        }
+        await db.bulkDocs(docsToWrite);
+        await reloadAllDocs();
+        showToast('Participación cancelada', 'success');
+        return;
+      }
+
       await db.put({
         ...existing,
         status: 'Cancelada',
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       });
       await reloadAllDocs();
       showToast('Actividad cancelada', 'success');
@@ -767,6 +1028,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (activityId: string, input: ActivityReviewInput) => {
       if (!db) return;
       const existing = await db.get<ActivityDoc>(activityId);
+      const now = new Date().toISOString();
       const isApprovedStatus = input.status === 'Aprobada' || input.status === 'Completada';
       const nextApprovedDate = isApprovedStatus
         ? (input.approvedDate ?? existing.approvedDate ?? existing.requestedDate)
@@ -791,9 +1053,39 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         approvedBudget: nextApprovedBudget,
         approvalVote: input.status === 'Aprobada' ? vote || undefined : vote || existing.approvalVote,
         mayordomiaNote: note ? note : undefined,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       };
-      await db.put(updated);
+
+      if (
+        existing.jointRole === 'organizer' &&
+        existing.jointGroupId &&
+        isApprovedStatus &&
+        nextApprovedDate
+      ) {
+        const allResult = await db.allDocs({ include_docs: true });
+        const docsToWrite: ActivityDoc[] = [updated];
+        for (const row of allResult.rows) {
+          const doc = row.doc as unknown as ActivityDoc | undefined;
+          if (
+            doc &&
+            doc.type === 'activity' &&
+            doc.jointGroupId === existing.jointGroupId &&
+            doc._id !== existing._id &&
+            doc.status !== 'Cancelada'
+          ) {
+            docsToWrite.push({
+              ...doc,
+              approvedDate: nextApprovedDate,
+              approvedEndDate: nextApprovedEndDate,
+              updatedAt: now,
+            });
+          }
+        }
+        await db.bulkDocs(docsToWrite);
+      } else {
+        await db.put(updated);
+      }
+
       await reloadAllDocs();
 
       const toastByStatus: Record<ActivityStatus, string> = {

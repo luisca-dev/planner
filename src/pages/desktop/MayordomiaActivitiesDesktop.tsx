@@ -199,7 +199,7 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
   }, [totalCells, firstWeekday, daysInMonth, viewYear, viewMonth]);
 
   const activitiesByDay = useMemo(() => {
-    const map = new Map<string, ActivityDoc[]>();
+    const map = new Map<string, Map<string, ActivityDoc>>();
     const monthStart = toIsoDate(viewYear, viewMonth, 1);
     const monthEnd = toIsoDate(viewYear, viewMonth, daysInMonth);
     const windowRange = { start: monthStart, end: monthEnd };
@@ -207,21 +207,60 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
     for (const act of filteredActivities) {
       const occurrences = expandActivityOccurrences(act, windowRange);
       if (occurrences.length === 0) continue;
+      const groupKey = act.jointGroupId || act._id;
       for (const cell of calendarCells) {
         if (!cell.iso) continue;
         const dayIso = cell.iso;
         if (occurrences.some((occ) => occ.start <= dayIso && dayIso <= occ.end)) {
-          const existing = map.get(dayIso);
-          if (existing) {
-            existing.push(act);
-          } else {
-            map.set(dayIso, [act]);
+          let dayMap = map.get(dayIso);
+          if (!dayMap) {
+            dayMap = new Map<string, ActivityDoc>();
+            map.set(dayIso, dayMap);
+          }
+          const current = dayMap.get(groupKey);
+          if (!current || act.jointRole === 'organizer') {
+            dayMap.set(groupKey, act);
           }
         }
       }
     }
-    return map;
+
+    const result = new Map<string, ActivityDoc[]>();
+    for (const [dayIso, dayMap] of map.entries()) {
+      result.set(dayIso, Array.from(dayMap.values()));
+    }
+    return result;
   }, [calendarCells, filteredActivities, viewYear, viewMonth, daysInMonth]);
+
+  const jointGroupsById = useMemo(() => {
+    const map = new Map<string, ActivityDoc[]>();
+    for (const act of activities) {
+      if (!act.jointGroupId) continue;
+      const list = map.get(act.jointGroupId) || [];
+      list.push(act);
+      map.set(act.jointGroupId, list);
+    }
+    for (const [gid, list] of map.entries()) {
+      list.sort((a, b) => {
+        if (a.jointRole === 'organizer' && b.jointRole !== 'organizer') return -1;
+        if (b.jointRole === 'organizer' && a.jointRole !== 'organizer') return 1;
+        return a.departmentName.localeCompare(b.departmentName, 'es');
+      });
+      map.set(gid, list);
+    }
+    return map;
+  }, [activities]);
+
+  const selectedJointMembers = useMemo(() => {
+    if (!selectedActivity?.jointGroupId) return [];
+    return jointGroupsById.get(selectedActivity.jointGroupId) || [];
+  }, [selectedActivity, jointGroupsById]);
+
+  const selectedJointTotalBudget = useMemo(() => {
+    return selectedJointMembers
+      .filter((m) => m.status !== 'Cancelada')
+      .reduce((sum, m) => sum + (m.approvedBudget ?? m.requestedBudget ?? 0), 0);
+  }, [selectedJointMembers]);
 
   const prevMonth = () => {
     if (viewMonth === 0) {
@@ -707,16 +746,39 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
 
                     <div className="flex flex-col gap-1 overflow-y-auto no-scrollbar">
                       {dayActs.map((act) => {
-                        const isSelected = act._id === selectedId;
-                        const flag = activityFlags.get(act._id);
-                        const hasAlert = Boolean(flag?.hasConflict || flag?.overBudget);
+                        const groupMembers = act.jointGroupId
+                          ? (jointGroupsById.get(act.jointGroupId) || []).filter(
+                              (m) => m.status !== 'Cancelada'
+                            )
+                          : [];
+                        const isJointPill = groupMembers.length > 1;
+                        const isSelected =
+                          act._id === selectedId ||
+                          Boolean(
+                            selectedActivity?.jointGroupId &&
+                              act.jointGroupId &&
+                              selectedActivity.jointGroupId === act.jointGroupId
+                          );
+                        const hasConflict = isJointPill
+                          ? groupMembers.some((m) => activityFlags.get(m._id)?.hasConflict)
+                          : Boolean(activityFlags.get(act._id)?.hasConflict);
+                        const overBudget = isJointPill
+                          ? groupMembers.some((m) => activityFlags.get(m._id)?.overBudget)
+                          : Boolean(activityFlags.get(act._id)?.overBudget);
+                        const hasAlert = hasConflict || overBudget;
+                        const pillTitle = isJointPill
+                          ? `${groupMembers.map((m) => m.departmentName).join(', ')}: ${act.title} (${act.timeSlot})`
+                          : `${act.departmentName}: ${act.title} (${act.timeSlot})`;
+                        const deptDisplay = isJointPill
+                          ? `${act.departmentName} +${groupMembers.length - 1}`
+                          : act.departmentName;
 
                         return (
                           <button
-                            key={act._id}
+                            key={act.jointGroupId || act._id}
                             type="button"
                             onClick={() => setSelectedId(act._id)}
-                            title={`${act.departmentName}: ${act.title} (${act.timeSlot})`}
+                            title={pillTitle}
                             className={`w-full text-left px-1.5 py-1 rounded-sm border transition-all flex items-center gap-1.5 ${
                               isSelected
                                 ? 'bg-light-primary text-light-on-primary border-light-primary shadow-sm'
@@ -732,16 +794,24 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
                             />
                             <div className="min-w-0 flex-1">
                               <p className="font-label text-[11px] leading-tight truncate">
-                                <span className="font-semibold">{act.departmentName}</span> · {act.title}
+                                <span className="font-semibold">{deptDisplay}</span> · {act.title}
                               </p>
                             </div>
+                            {isJointPill && (
+                              <Icon
+                                name="groups"
+                                className={`text-[12px] shrink-0 ${
+                                  isSelected ? 'text-violeta-check' : 'text-light-secondary'
+                                }`}
+                              />
+                            )}
                             {isRecurringActivity(act.recurrence) && (
                               <Icon
                                 name="repeat"
                                 className="text-[12px] shrink-0 opacity-80"
                               />
                             )}
-                            {flag?.hasConflict && (
+                            {hasConflict && (
                               <Icon
                                 name="event_busy"
                                 className={`text-[13px] shrink-0 ${
@@ -749,7 +819,7 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
                                 }`}
                               />
                             )}
-                            {flag?.overBudget && (
+                            {overBudget && (
                               <Icon
                                 name="payments"
                                 className={`text-[13px] shrink-0 ${
@@ -866,6 +936,61 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
                         : 'fechas programadas'}{' '}
                       · Presupuesto total de la serie
                     </p>
+                  </div>
+                </div>
+              )}
+
+              {selectedJointMembers.length > 0 && (
+                <div className="bg-light-surface-container-low border border-light-outline-variant rounded-md p-2.5 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-label text-label-sm font-semibold text-light-on-surface">
+                      <Icon name="groups" className="text-[16px] text-light-secondary" />
+                      Actividad en conjunto ({selectedJointMembers.length})
+                    </span>
+                    <span className="font-mono text-[11px] text-light-secondary font-semibold tabular-nums">
+                      Total: {formatCurrency(selectedJointTotalBudget)}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    {selectedJointMembers.map((member) => {
+                      const active = member._id === selectedActivity._id;
+                      const memberAmount = member.approvedBudget ?? member.requestedBudget ?? 0;
+                      return (
+                        <button
+                          key={member._id}
+                          type="button"
+                          onClick={() => setSelectedId(member._id)}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-sm border flex items-center justify-between gap-2 transition-colors ${
+                            active
+                              ? 'bg-light-primary text-light-on-primary border-light-primary'
+                              : 'bg-light-surface-container-lowest text-light-on-surface border-light-outline-variant hover:border-light-secondary'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                active ? 'bg-violeta-check' : STATUS_PILL_DOT[member.status]
+                              }`}
+                            />
+                            <span className="font-label text-label-sm truncate">
+                              {member.departmentName}
+                            </span>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${
+                                active
+                                  ? 'bg-blanco-puro/20 text-blanco-puro'
+                                  : 'bg-light-surface-container-low text-light-outline'
+                              }`}
+                            >
+                              {member.jointRole === 'organizer' ? 'Org.' : 'Colab.'}
+                            </span>
+                          </div>
+                          <span className="font-mono text-[11px] tabular-nums shrink-0">
+                            {formatCurrency(memberAmount)}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}

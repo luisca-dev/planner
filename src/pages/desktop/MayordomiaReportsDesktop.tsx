@@ -60,21 +60,37 @@ export const MayordomiaReportsDesktop: React.FC<MayordomiaReportsDesktopProps> =
     [spaces]
   );
 
-  // Deduplicated conflict pairs (a._id < b._id) across all non-cancelled activities
+  // Deduplicated conflict pairs across all non-cancelled activities.
+  // Activities in the same jointGroupId never conflict with each other, and
+  // conflicts involving a joint event are deduplicated to one pair per group.
   const allConflictPairs = useMemo<ConflictPair[]>(() => {
     const pairs: ConflictPair[] = [];
     const seen = new Set<string>();
+    const groupRep = new Map<string, ActivityDoc>();
+    for (const act of activities) {
+      if (!act.jointGroupId || act.status === 'Cancelada') continue;
+      const existing = groupRep.get(act.jointGroupId);
+      if (!existing || act.jointRole === 'organizer') {
+        groupRep.set(act.jointGroupId, act);
+      }
+    }
 
     for (const a of activities) {
       if (a.status === 'Cancelada') continue;
       const conflicts = findActivityConflicts(a, activities);
       for (const b of conflicts) {
-        const pairKey = a._id < b._id ? `${a._id}__${b._id}` : `${b._id}__${a._id}`;
+        const repA = a.jointGroupId ? groupRep.get(a.jointGroupId) || a : a;
+        const repB = b.jointGroupId ? groupRep.get(b.jointGroupId) || b : b;
+        const keyA = repA.jointGroupId || repA._id;
+        const keyB = repB.jointGroupId || repB._id;
+        if (keyA === keyB) continue;
+
+        const pairKey = keyA < keyB ? `${keyA}__${keyB}` : `${keyB}__${keyA}`;
         if (seen.has(pairKey)) continue;
         seen.add(pairKey);
 
-        const first = a._id < b._id ? a : b;
-        const second = a._id < b._id ? b : a;
+        const first = keyA < keyB ? repA : repB;
+        const second = keyA < keyB ? repB : repA;
         const sharedSpaces = getSharedConflictSpaces(first, second);
         const overlapDates = getConflictOverlapDates(first, second);
         const rangeA = getEffectiveDateRange(first);
@@ -227,6 +243,12 @@ export const MayordomiaReportsDesktop: React.FC<MayordomiaReportsDesktopProps> =
             <p className="inline-flex items-center gap-1 font-label text-label-sm text-light-secondary">
               <Icon name="repeat" className="text-[13px] shrink-0" />
               <span>{formatRecurrenceSummary(act.recurrence)}</span>
+            </p>
+          )}
+          {act.jointGroupId && (
+            <p className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-secondary-container">
+              <Icon name="groups" className="text-[13px] shrink-0 text-light-secondary" />
+              <span>Actividad en conjunto</span>
             </p>
           )}
         </div>

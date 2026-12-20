@@ -38,10 +38,12 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
   focusActivityId,
   focusNonce,
 }) => {
-  const { currentDepartment, activities, strategicPriorities, cancelActivity } = useMia();
+  const { currentDepartment, departments, activities, strategicPriorities, cancelActivity } = useMia();
   const [filter, setFilter] = useState<FilterKey>('Todas');
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
+
+  const deptNameById = new Map(departments.map((d) => [d._id, d.name]));
 
   useEffect(() => {
     if (!focusActivityId) return;
@@ -166,6 +168,32 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
                       </span>
                     </p>
                   )}
+                  {act.jointRole === 'organizer' && act.collaboratorDepartmentIds && act.collaboratorDepartmentIds.length > 0 && (
+                    <p className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-secondary-container bg-light-secondary-container/60 px-2 py-0.5 rounded-full w-fit mt-1">
+                      <Icon name="groups" className="text-[14px] shrink-0" />
+                      <span>
+                        En conjunto con:{' '}
+                        {act.collaboratorDepartmentIds
+                          .map((id) => deptNameById.get(id) || id)
+                          .join(', ')}
+                      </span>
+                    </p>
+                  )}
+                  {act.jointRole === 'collaborator' && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      <p className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-secondary-container bg-light-secondary-container/60 px-2 py-0.5 rounded-full w-fit">
+                        <Icon name="groups" className="text-[14px] shrink-0" />
+                        <span>
+                          En conjunto · Organiza: {act.organizerDepartmentName || 'Otro departamento'}
+                        </span>
+                      </p>
+                      {act.status === 'Propuesta' && (act.requestedBudget || 0) === 0 && (
+                        <span className="font-label text-label-sm text-on-warning-container bg-warning-container px-2 py-0.5 rounded-full">
+                          Define tu presupuesto individual
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </header>
 
                 {act.description && (
@@ -241,14 +269,16 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
                       className="inline-flex items-center gap-1 font-label text-label-md text-light-secondary hover:underline"
                     >
                       <Icon name="edit" className="text-[16px]" />
-                      <span>Editar propuesta</span>
+                      <span>
+                        {act.jointRole === 'collaborator' ? 'Editar mi presupuesto' : 'Editar propuesta'}
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setCancelTargetId(act._id)}
                       className="font-label text-label-md text-light-error hover:underline"
                     >
-                      Cancelar propuesta
+                      {act.jointRole === 'collaborator' ? 'Declinar participación' : 'Cancelar propuesta'}
                     </button>
                   </div>
                 )}
@@ -258,17 +288,36 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
         )}
       </section>
 
-      <ConfirmModal
-        isOpen={Boolean(cancelTargetId)}
-        onClose={() => setCancelTargetId(null)}
-        onConfirm={() => {
-          if (cancelTargetId) cancelActivity(cancelTargetId);
-        }}
-        title="Cancelar propuesta"
-        message="¿Seguro que deseas marcar esta actividad como Cancelada? Ya no ocupará espacio ni presupuesto."
-        confirmText="Sí, cancelar"
-        type="danger"
-      />
+      {(() => {
+        const cancelTarget = cancelTargetId
+          ? myActivities.find((a) => a._id === cancelTargetId) || null
+          : null;
+        const isOrganizerWithCollabs = Boolean(
+          cancelTarget?.jointRole === 'organizer' &&
+            cancelTarget.collaboratorDepartmentIds &&
+            cancelTarget.collaboratorDepartmentIds.length > 0
+        );
+        const isCollab = cancelTarget?.jointRole === 'collaborator';
+        return (
+          <ConfirmModal
+            isOpen={Boolean(cancelTargetId)}
+            onClose={() => setCancelTargetId(null)}
+            onConfirm={() => {
+              if (cancelTargetId) cancelActivity(cancelTargetId);
+            }}
+            title={isCollab ? 'Declinar participación' : 'Cancelar propuesta'}
+            message={
+              isOrganizerWithCollabs
+                ? 'Al cancelar esta actividad en conjunto también se cancelará para los departamentos invitados. Ya no ocupará espacio ni presupuesto.'
+                : isCollab
+                  ? 'Solo cancelarás la participación de tu departamento en esta actividad en conjunto. El organizador y los demás departamentos continuarán.'
+                  : '¿Seguro que deseas marcar esta actividad como Cancelada? Ya no ocupará espacio ni presupuesto.'
+            }
+            confirmText={isCollab ? 'Sí, declinar' : 'Sí, cancelar'}
+            type="danger"
+          />
+        );
+      })()}
     </div>
   );
 };

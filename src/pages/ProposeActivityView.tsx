@@ -21,6 +21,7 @@ import {
 } from '../utils/conflicts';
 import {
   expandActivityOccurrences,
+  formatRecurrenceSummary,
   isRecurringActivity,
 } from '../utils/recurrence';
 import { Icon } from '../components/Icon';
@@ -37,8 +38,9 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   onClose,
   activityToEdit,
 }) => {
-  const { currentDepartment, activities, spaces, strategicPriorities, proposeActivity, updateActivity } = useMia();
+  const { currentDepartment, departments, activities, spaces, strategicPriorities, proposeActivity, updateActivity } = useMia();
   const isEditing = Boolean(activityToEdit);
+  const isCollaboratorEdit = Boolean(activityToEdit && activityToEdit.jointRole === 'collaborator');
 
   const initialSpaces = activityToEdit?.spaces?.length
     ? activityToEdit.spaces
@@ -68,6 +70,10 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
     activityToEdit?.recurrence
   );
   const [selectedSpaces, setSelectedSpaces] = useState<string[]>(initialSpaces);
+  const [collaboratorDepartmentIds, setCollaboratorDepartmentIds] = useState<string[]>(
+    activityToEdit?.collaboratorDepartmentIds || []
+  );
+  const [collabSearch, setCollabSearch] = useState('');
   const [externalLocation, setExternalLocation] = useState(activityToEdit?.externalLocation || '');
   const [description, setDescription] = useState(activityToEdit?.description || '');
   const [budgetStr, setBudgetStr] = useState(
@@ -152,6 +158,33 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
     );
   };
 
+  const toggleCollaborator = (deptId: string) => {
+    setCollaboratorDepartmentIds((prev) =>
+      prev.includes(deptId) ? prev.filter((item) => item !== deptId) : [...prev, deptId]
+    );
+  };
+
+  const availableCollaboratorDepts = useMemo(
+    () =>
+      departments
+        .filter((d) => d.active && d._id !== currentDepartment._id)
+        .sort((a, b) => a.name.localeCompare(b.name, 'es')),
+    [departments, currentDepartment._id]
+  );
+
+  const filteredCollaboratorDepts = useMemo(() => {
+    const q = collabSearch.trim().toLowerCase();
+    if (!q) return availableCollaboratorDepts;
+    return availableCollaboratorDepts.filter((d) => d.name.toLowerCase().includes(q));
+  }, [availableCollaboratorDepts, collabSearch]);
+
+  const selectedCollaboratorNames = useMemo(() => {
+    const nameMap = new Map(departments.map((d) => [d._id, d.name]));
+    return collaboratorDepartmentIds
+      .map((id) => nameMap.get(id))
+      .filter((n): n is string => Boolean(n));
+  }, [collaboratorDepartmentIds, departments]);
+
   const candidate = useMemo(
     () => ({
       _id: activityToEdit?._id,
@@ -165,8 +198,9 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
       allDay,
       space: spaceLabel,
       spaces: selectedSpaces,
+      jointGroupId: activityToEdit?.jointGroupId,
     }),
-    [activityToEdit?._id, currentDepartment._id, requestedDate, requestedEndDate, normalizedRecurrence, timeSlot, startTime, endTime, allDay, spaceLabel, selectedSpaces]
+    [activityToEdit?._id, activityToEdit?.jointGroupId, currentDepartment._id, requestedDate, requestedEndDate, normalizedRecurrence, timeSlot, startTime, endTime, allDay, spaceLabel, selectedSpaces]
   );
 
   const liveConflicts = useMemo(
@@ -176,6 +210,30 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCollaboratorEdit && activityToEdit) {
+      setSubmitting(true);
+      try {
+        await updateActivity(activityToEdit._id, {
+          title: activityToEdit.title,
+          description,
+          requestedDate: activityToEdit.requestedDate,
+          requestedEndDate: activityToEdit.requestedEndDate,
+          recurrence: activityToEdit.recurrence,
+          timeSlot: activityToEdit.timeSlot,
+          startTime: activityToEdit.startTime,
+          endTime: activityToEdit.endTime,
+          allDay: activityToEdit.allDay,
+          spaces: selectedSpaces,
+          externalLocation: activityToEdit.externalLocation,
+          strategicPriorityIds,
+          requestedBudget: parsedBudget,
+        });
+        onClose();
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     if (
       !title.trim() ||
       !requestedDate ||
@@ -203,6 +261,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
         externalLocation: hasExternalSpace ? externalLocation.trim() : undefined,
         strategicPriorityIds,
         requestedBudget: parsedBudget,
+        collaboratorDepartmentIds,
       };
       if (activityToEdit) {
         await updateActivity(activityToEdit._id, payload);
@@ -228,7 +287,11 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
         </button>
         <div className="flex flex-col">
           <h1 className="font-headline text-title-md text-blanco-puro leading-tight">
-            {isEditing ? 'Editar propuesta' : 'Proponer actividad'}
+            {isCollaboratorEdit
+              ? 'Presupuesto en conjunto'
+              : isEditing
+                ? 'Editar propuesta'
+                : 'Proponer actividad'}
           </h1>
           <span className="font-label text-label-sm text-light-on-primary-container">
             {currentDepartment.name} · {currentDepartment.year}
@@ -265,6 +328,112 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
           </div>
         </article>
 
+        {isCollaboratorEdit && activityToEdit ? (
+          <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
+            <div className="flex items-start gap-gutter-sm p-3 rounded-md bg-light-secondary-container text-light-on-secondary-container">
+              <Icon name="groups" className="text-[20px] shrink-0 mt-0.5" />
+              <div className="flex flex-col gap-0.5">
+                <span className="font-label text-label-md">
+                  Actividad en conjunto · Organiza: {activityToEdit.organizerDepartmentName || 'Otro departamento'}
+                </span>
+                <p className="font-body text-body-sm">
+                  Las fechas, horario y espacios son administrados por el organizador. Aquí puedes registrar el presupuesto individual y el aporte de {currentDepartment.name}.
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-2">
+              <h2 className="font-headline text-title-md text-light-on-surface">
+                {activityToEdit.title}
+              </h2>
+              <div className="grid grid-cols-2 gap-2 text-body-sm pt-1 border-t border-light-outline-variant/60">
+                <div>
+                  <span className="block font-label text-label-sm text-light-outline">Fechas</span>
+                  <span className="font-mono text-label-md text-light-on-surface">
+                    {formatDateRange(activityToEdit.requestedDate, activityToEdit.requestedEndDate)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block font-label text-label-sm text-light-outline">Horario</span>
+                  <span className="font-mono text-label-md text-light-on-surface">
+                    {activityToEdit.timeSlot}
+                  </span>
+                </div>
+                <div className="col-span-2">
+                  <span className="block font-label text-label-sm text-light-outline">Espacios</span>
+                  <span className="font-body text-label-md text-light-on-surface">
+                    {activityToEdit.space}
+                  </span>
+                </div>
+                {isRecurringActivity(activityToEdit.recurrence) && (
+                  <div className="col-span-2">
+                    <span className="block font-label text-label-sm text-light-outline">Repetición</span>
+                    <span className="inline-flex items-center gap-1 font-label text-label-sm text-light-secondary">
+                      <Icon name="repeat" className="text-[14px]" />
+                      <span>{formatRecurrenceSummary(activityToEdit.recurrence)}</span>
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-md text-light-on-surface-variant">
+                Aporte / descripción de {currentDepartment.name}
+              </span>
+              <textarea
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Detalla en qué participará o en qué invertirá su presupuesto tu departamento..."
+                className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+              />
+            </label>
+
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-md text-light-on-surface-variant">
+                Presupuesto individual de {currentDepartment.name} ({CURRENCY_SYMBOL})
+              </span>
+              <div className="relative flex items-center">
+                <Icon name="payments" className="text-light-outline text-[20px] absolute left-3 pointer-events-none" />
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={budgetStr}
+                  onChange={(e) => setBudgetStr(e.target.value)}
+                  className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                />
+              </div>
+              <span className={`font-body text-body-sm tabular-nums ${exceedsBudget ? 'text-light-error' : 'text-light-outline'}`}>
+                {!hasBudgetCap
+                  ? `Total comprometido acumulado: ${formatCurrency(projectedTotal)} (sin tope asignado).`
+                  : exceedsBudget
+                    ? `Supera el presupuesto máximo anual por ${formatCurrency(Math.abs(remainingAfter))}.`
+                    : `Tras esta solicitud quedarían ${formatCurrency(remainingAfter)} disponibles.`}
+              </span>
+            </label>
+
+            <div className="flex flex-col gap-gutter-sm pt-gutter-sm">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3.5 rounded-md bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors font-label text-label-lg disabled:opacity-50"
+              >
+                <Icon name="save" className="text-[18px]" />
+                <span>{submitting ? 'Guardando...' : 'Guardar mi presupuesto'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full inline-flex items-center justify-center px-gutter-md py-3 rounded-md bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-lg"
+              >
+                {UI_LABELS.cancel}
+              </button>
+            </div>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
           <label className="flex flex-col gap-gutter-xs">
             <span className="font-label text-label-md text-light-on-surface-variant">Nombre de la actividad</span>
@@ -505,6 +674,68 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
             </div>
           )}
 
+          {/* Actividad en conjunto (departamentos colaboradores) */}
+          {availableCollaboratorDepts.length > 0 && (
+            <div className="flex flex-col gap-gutter-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-label text-label-md text-light-on-surface-variant inline-flex items-center gap-1.5">
+                  <Icon name="groups" className="text-[18px] text-light-outline" />
+                  Actividad en conjunto (opcional)
+                </span>
+                {collaboratorDepartmentIds.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
+                    {collaboratorDepartmentIds.length} invitado(s)
+                  </span>
+                )}
+              </div>
+
+              {availableCollaboratorDepts.length > 6 && (
+                <div className="relative flex items-center">
+                  <Icon name="search" className="text-light-outline text-[18px] absolute left-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={collabSearch}
+                    onChange={(e) => setCollabSearch(e.target.value)}
+                    placeholder="Buscar departamento para invitar..."
+                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-9 pr-3 py-2 text-body-sm text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                {filteredCollaboratorDepts.map((dept) => {
+                  const selected = collaboratorDepartmentIds.includes(dept._id);
+                  return (
+                    <button
+                      key={dept._id}
+                      type="button"
+                      onClick={() => toggleCollaborator(dept._id)}
+                      aria-pressed={selected}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-label text-label-sm border transition-colors ${
+                        selected
+                          ? 'bg-light-secondary text-light-on-secondary border-light-secondary'
+                          : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant hover:border-light-secondary'
+                      }`}
+                    >
+                      <Icon name={selected ? 'check_circle' : 'person_add'} className="text-[15px]" />
+                      <span>{dept.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {collaboratorDepartmentIds.length > 0 ? (
+                <p className="font-body text-body-sm text-light-secondary">
+                  Invitados: {selectedCollaboratorNames.join(', ')}. Se creará una actividad vinculada en cada departamento invitado para que registren su propio presupuesto individual.
+                </p>
+              ) : (
+                <span className="font-body text-body-sm text-light-outline">
+                  Si participan otros departamentos, selecciónalos aquí.
+                </span>
+              )}
+            </div>
+          )}
+
           <label className="flex flex-col gap-gutter-xs">
             <span className="font-label text-label-md text-light-on-surface-variant">Descripción y propósito</span>
             <textarea
@@ -531,6 +762,11 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
                 className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
               />
             </div>
+            {collaboratorDepartmentIds.length > 0 && (
+              <span className="font-body text-body-sm text-light-secondary">
+                Ingresa solo el presupuesto individual de {currentDepartment.name}.
+              </span>
+            )}
             {isRecurring && generatedOccurrences.length > 0 && (
               <span className="font-body text-body-sm text-light-secondary tabular-nums">
                 Monto total para toda la actividad recurrente ({generatedOccurrences.length}{' '}
@@ -578,6 +814,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
             </button>
           </div>
         </form>
+        )}
       </main>
     </div>
   );

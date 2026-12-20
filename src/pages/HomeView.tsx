@@ -364,6 +364,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <span className="truncate">{formatRecurrenceSummary(act.recurrence)}</span>
                       </p>
                     )}
+                    {act.jointRole === 'organizer' && act.collaboratorDepartmentIds && act.collaboratorDepartmentIds.length > 0 && (
+                      <p className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-secondary-container">
+                        <Icon name="groups" className="text-[13px] shrink-0 text-light-secondary" />
+                        <span className="truncate">
+                          En conjunto (+{act.collaboratorDepartmentIds.length}{' '}
+                          {act.collaboratorDepartmentIds.length === 1 ? 'dpto' : 'dptos'})
+                        </span>
+                      </p>
+                    )}
+                    {act.jointRole === 'collaborator' && (
+                      <p className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-secondary-container">
+                        <Icon name="groups" className="text-[13px] shrink-0 text-light-secondary" />
+                        <span className="truncate">
+                          En conjunto · Organiza: {act.organizerDepartmentName || 'Otro dpto'}
+                        </span>
+                      </p>
+                    )}
                   </div>
 
                   {hasConflict ? (

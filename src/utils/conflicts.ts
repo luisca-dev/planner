@@ -23,6 +23,7 @@ export interface ActivityCandidate {
   space: string;
   spaces?: string[];
   status?: string;
+  jointGroupId?: string;
 }
 
 export function getIndoorSpaces(
@@ -130,6 +131,7 @@ export function getConflictOverlapDates(
   b: ActivityCandidate
 ): string[] {
   if (a.status === 'Cancelada' || b.status === 'Cancelada') return [];
+  if (a.jointGroupId && b.jointGroupId && a.jointGroupId === b.jointGroupId) return [];
   const shared = getSharedConflictSpaces(a, b);
   if (shared.length === 0) return [];
 
@@ -194,6 +196,9 @@ export function findActivityConflicts(
   return allActivities.filter((other) => {
     if (other._id && target._id && other._id === target._id) return false;
     if (other.status === 'Cancelada') return false;
+    if (target.jointGroupId && other.jointGroupId && target.jointGroupId === other.jointGroupId) {
+      return false;
+    }
     return getConflictOverlapDates(target, other).length > 0;
   });
 }

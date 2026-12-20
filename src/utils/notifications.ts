@@ -53,6 +53,18 @@ export function buildDepartmentNotifications(
         note: act.mayordomiaNote,
         updatedAt: stamp,
       });
+    } else if (act.status === 'Propuesta' && act.jointRole === 'collaborator') {
+      items.push({
+        id,
+        kind: 'activity',
+        targetTab: 'activities',
+        targetId: act._id,
+        tone: 'warning',
+        icon: 'groups',
+        title: 'Invitación a actividad en conjunto',
+        message: `${act.organizerDepartmentName || 'Otro departamento'} te invitó a "${act.title}". Registra tu presupuesto individual.`,
+        updatedAt: stamp,
+      });
     } else if (act.status === 'Cancelada') {
       items.push({
         id,

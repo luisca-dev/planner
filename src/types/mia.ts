@@ -84,6 +84,8 @@ export interface ActivityRecurrence {
   excludedDates?: string[];
 }
 
+export type JointActivityRole = 'organizer' | 'collaborator';
+
 export interface ActivityDoc extends BaseDoc {
   type: 'activity';
   departmentId: string;
@@ -109,6 +111,12 @@ export interface ActivityDoc extends BaseDoc {
   status: ActivityStatus;
   approvalVote?: string;
   mayordomiaNote?: string;
+  jointGroupId?: string;
+  jointRole?: JointActivityRole;
+  parentActivityId?: string;
+  organizerDepartmentId?: string;
+  organizerDepartmentName?: string;
+  collaboratorDepartmentIds?: string[];
   createdBy: string;
 }
 
