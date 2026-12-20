@@ -67,6 +67,9 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
   const [spaceFilter, setSpaceFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<ActivityStatus | 'Todos'>('Todos');
   const [onlyConflicts, setOnlyConflicts] = useState(false);
+  const [showDeptPanel, setShowDeptPanel] = useState(true);
+  const [deptSearch, setDeptSearch] = useState('');
+  const [deptCompletionFilter, setDeptCompletionFilter] = useState<'all' | 'with' | 'without'>('all');
 
   const initialYm = useMemo(() => {
     const firstPending = activities.find((a) => a.status === 'Propuesta');
@@ -305,6 +308,53 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
   };
 
   const pendingProposals = activities.filter((a) => a.status === 'Propuesta');
+
+  const deptStats = useMemo(() => {
+    const map = new Map<string, { total: number; approved: number; pending: number }>();
+    for (const d of departments) {
+      map.set(d._id, { total: 0, approved: 0, pending: 0 });
+    }
+    for (const act of activities) {
+      if (act.status === 'Cancelada') continue;
+      const st = map.get(act.departmentId) || { total: 0, approved: 0, pending: 0 };
+      st.total += 1;
+      if (act.status === 'Aprobada' || act.status === 'Completada') st.approved += 1;
+      if (act.status === 'Propuesta' || act.status === 'Observada') st.pending += 1;
+      map.set(act.departmentId, st);
+    }
+    return map;
+  }, [departments, activities]);
+
+  const deptsWithActivitiesCount = useMemo(
+    () => departments.filter((d) => (deptStats.get(d._id)?.total || 0) > 0).length,
+    [departments, deptStats]
+  );
+
+  const totalNonCancelledActs = useMemo(
+    () => activities.filter((a) => a.status !== 'Cancelada').length,
+    [activities]
+  );
+
+  const totalApprovedActs = useMemo(
+    () => activities.filter((a) => a.status === 'Aprobada' || a.status === 'Completada').length,
+    [activities]
+  );
+
+  const totalPendingActs = useMemo(
+    () => activities.filter((a) => a.status === 'Propuesta' || a.status === 'Observada').length,
+    [activities]
+  );
+
+  const filteredDepartments = useMemo(() => {
+    const q = deptSearch.trim().toLowerCase();
+    return departments.filter((d) => {
+      if (q && !d.name.toLowerCase().includes(q)) return false;
+      const total = deptStats.get(d._id)?.total || 0;
+      if (deptCompletionFilter === 'with' && total === 0) return false;
+      if (deptCompletionFilter === 'without' && total > 0) return false;
+      return true;
+    });
+  }, [departments, deptSearch, deptCompletionFilter, deptStats]);
   const selectedPriorities = useMemo(() => {
     if (!selectedActivity) return [];
     const ids =
@@ -320,24 +370,167 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
 
   return (
     <div className="h-full w-full flex overflow-hidden">
-      {/* Left/Center: Filters + Unified Calendar */}
+      {/* Collapsible Left Pane: Departments Overview */}
+      {showDeptPanel && (
+        <aside className="w-64 shrink-0 border-r border-light-outline-variant bg-light-surface-container-lowest flex flex-col overflow-hidden">
+          <div className="p-3.5 border-b border-light-outline-variant flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="font-headline text-title-md text-light-on-surface leading-tight">
+                  Departamentos
+                </h2>
+                <p className="font-mono text-[11px] text-light-outline mt-0.5">
+                  {deptsWithActivitiesCount} de {departments.length} con actividades
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeptPanel(false)}
+                aria-label="Ocultar panel de departamentos"
+                title="Ocultar panel"
+                className="w-7 h-7 rounded-md text-light-outline hover:bg-light-surface-container-low flex items-center justify-center shrink-0"
+              >
+                <Icon name="chevron_left" className="text-[18px]" />
+              </button>
+            </div>
+
+            <div className="relative">
+              <Icon
+                name="search"
+                className="text-[16px] text-light-outline absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type="text"
+                value={deptSearch}
+                onChange={(e) => setDeptSearch(e.target.value)}
+                placeholder="Buscar departamento..."
+                className="w-full rounded-md border border-light-outline-variant bg-light-surface pl-8 pr-2.5 py-1.5 text-body-sm text-light-on-surface focus:border-light-secondary focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { key: 'all', label: 'Todos' },
+                  { key: 'with', label: `Con (${deptsWithActivitiesCount})` },
+                  { key: 'without', label: `Sin (${departments.length - deptsWithActivitiesCount})` },
+                ] as const
+              ).map((pill) => {
+                const active = deptCompletionFilter === pill.key;
+                return (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    onClick={() => setDeptCompletionFilter(pill.key)}
+                    className={`py-1 px-1.5 rounded-md font-label text-[11px] transition-colors truncate ${
+                      active
+                        ? 'bg-light-primary text-light-on-primary'
+                        : 'bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
+            <button
+              type="button"
+              onClick={() => setDeptFilter('all')}
+              className={`w-full text-left px-2.5 py-2 rounded-md transition-colors flex items-center justify-between gap-2 ${
+                deptFilter === 'all'
+                  ? 'bg-light-primary text-light-on-primary'
+                  : 'text-light-on-surface hover:bg-light-surface-container-low'
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="font-label text-label-md truncate">Todos los departamentos</p>
+                <p
+                  className={`font-mono text-[11px] ${
+                    deptFilter === 'all' ? 'text-light-on-primary-container' : 'text-light-outline'
+                  }`}
+                >
+                  {totalApprovedActs} aprob. · {totalNonCancelledActs} total
+                </p>
+              </div>
+              {totalPendingActs > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-warning-container text-on-warning-container font-mono text-[11px] shrink-0">
+                  {totalPendingActs}
+                </span>
+              )}
+            </button>
+
+            {filteredDepartments.map((dept) => {
+              const st = deptStats.get(dept._id) || { total: 0, approved: 0, pending: 0 };
+              const active = deptFilter === dept._id;
+              const hasAny = st.total > 0;
+              return (
+                <button
+                  key={dept._id}
+                  type="button"
+                  onClick={() => setDeptFilter(dept._id)}
+                  className={`w-full text-left px-2.5 py-2 rounded-md transition-colors flex items-center justify-between gap-2 ${
+                    active
+                      ? 'bg-light-primary text-light-on-primary'
+                      : 'text-light-on-surface hover:bg-light-surface-container-low'
+                  }`}
+                >
+                  <div className="flex items-start gap-2 min-w-0">
+                    <span
+                      className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
+                        hasAny
+                          ? 'bg-success'
+                          : active
+                            ? 'bg-white/40'
+                            : 'bg-light-outline-variant'
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <p className="font-label text-label-md truncate">{dept.name}</p>
+                      <p
+                        className={`font-mono text-[11px] ${
+                          active
+                            ? 'text-light-on-primary-container'
+                            : hasAny
+                              ? 'text-light-on-surface-variant'
+                              : 'text-light-outline'
+                        }`}
+                      >
+                        {hasAny ? `${st.approved} aprob. · ${st.total} total` : 'Sin actividades'}
+                      </p>
+                    </div>
+                  </div>
+                  {st.pending > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-warning-container text-on-warning-container font-mono text-[11px] shrink-0">
+                      {st.pending}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+      )}
+
+      {/* Center: Filters + Unified Calendar */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Filter bar */}
         <div className="shrink-0 bg-light-surface-container-lowest border-b border-light-outline-variant px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <select
-              aria-label="Filtrar por departamento"
-              value={deptFilter}
-              onChange={(e) => setDeptFilter(e.target.value)}
-              className="rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 py-1.5 font-label text-label-md text-light-on-surface focus:border-light-secondary focus:outline-none"
-            >
-              <option value="all">Todos los departamentos ({departments.length})</option>
-              {departments.map((d) => (
-                <option key={d._id} value={d._id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
+            {!showDeptPanel && (
+              <button
+                type="button"
+                onClick={() => setShowDeptPanel(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low"
+              >
+                <Icon name="dock_to_left" className="text-[17px] text-light-secondary" />
+                <span>
+                  Departamentos ({deptsWithActivitiesCount}/{departments.length})
+                </span>
+              </button>
+            )}
 
             <select
               aria-label="Filtrar por ambiente"
@@ -553,32 +746,9 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
         </div>
       </div>
 
-      {/* Right Pane: Inspection & Approval Panel */}
-      <aside className="w-[420px] shrink-0 border-l border-light-outline-variant bg-light-surface-container-lowest overflow-y-auto p-5 flex flex-col gap-4">
-        {!selectedActivity ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 py-12">
-            <div className="w-12 h-12 rounded-full bg-light-surface-container-low flex items-center justify-center text-light-outline">
-              <Icon name="touch_app" className="text-[24px]" />
-            </div>
-            <div>
-              <h3 className="font-headline text-title-md text-light-on-surface">
-                Selecciona una actividad
-              </h3>
-              <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
-                Haz clic en cualquier actividad del calendario para revisar conflictos, presupuesto del ministerio y aprobarla.
-              </p>
-            </div>
-            {pendingProposals.length > 0 && (
-              <button
-                type="button"
-                onClick={() => jumpToActivity(pendingProposals[0])}
-                className="px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container"
-              >
-                Revisar primera propuesta
-              </button>
-            )}
-          </div>
-        ) : (
+      {/* Right Pane: Inspection & Approval Panel (shown when an activity is selected) */}
+      {selectedActivity && (
+        <aside className="w-[380px] shrink-0 border-l border-light-outline-variant bg-light-surface-container-lowest overflow-y-auto p-5 flex flex-col gap-4">
           <>
             {/* Activity Header & Original Request */}
             <div className="flex flex-col gap-2 border-b border-light-outline-variant pb-4">
@@ -586,14 +756,25 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
                 <span className="font-label text-label-md text-light-secondary font-semibold truncate">
                   {selectedActivity.departmentName}
                 </span>
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-label-sm ${
-                    ACTIVITY_STATUS_META[selectedActivity.status].badgeClass
-                  }`}
-                >
-                  <Icon name={ACTIVITY_STATUS_META[selectedActivity.status].icon} className="text-[14px]" />
-                  <span>{selectedActivity.status}</span>
-                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-label-sm ${
+                      ACTIVITY_STATUS_META[selectedActivity.status].badgeClass
+                    }`}
+                  >
+                    <Icon name={ACTIVITY_STATUS_META[selectedActivity.status].icon} className="text-[14px]" />
+                    <span>{selectedActivity.status}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(null)}
+                    aria-label="Cerrar panel de actividad"
+                    title="Cerrar panel"
+                    className="w-6 h-6 rounded-full text-light-outline hover:bg-light-surface-container-low flex items-center justify-center"
+                  >
+                    <Icon name="close" className="text-[16px]" />
+                  </button>
+                </div>
               </div>
 
               <h3 className="font-headline text-headline-md text-light-on-surface leading-snug">
@@ -879,8 +1060,8 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
               </div>
             </div>
           </>
-        )}
-      </aside>
+        </aside>
+      )}
     </div>
   );
 };
