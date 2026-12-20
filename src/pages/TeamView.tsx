@@ -181,6 +181,11 @@ export const TeamView: React.FC = () => {
                       {member.approvalVote}
                     </p>
                   )}
+                  {member.mayordomiaNote && (
+                    <p className="font-body text-label-sm text-light-on-surface-variant truncate">
+                      Nota: {member.mayordomiaNote}
+                    </p>
+                  )}
                 </div>
                 {isEditable && (
                   <button

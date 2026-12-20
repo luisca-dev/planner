@@ -87,6 +87,7 @@ export interface TeamMemberDoc extends BaseDoc {
   roleTitle: string;
   status: TeamMemberStatus;
   approvalVote?: string;
+  mayordomiaNote?: string;
   proposedBy: string;
 }
 

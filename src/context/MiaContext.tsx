@@ -132,7 +132,8 @@ interface MiaContextValue {
   reviewTeamMembers: (
     memberIds: string[],
     status: TeamMemberStatus,
-    approvalVote?: string
+    approvalVote?: string,
+    mayordomiaNote?: string
   ) => Promise<void>;
   reloadAllDocs: () => Promise<void>;
 }
@@ -686,10 +687,16 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const reviewTeamMembers = useCallback(
-    async (memberIds: string[], status: TeamMemberStatus, approvalVote?: string) => {
+    async (
+      memberIds: string[],
+      status: TeamMemberStatus,
+      approvalVote?: string,
+      mayordomiaNote?: string
+    ) => {
       if (!db || memberIds.length === 0) return;
       const now = new Date().toISOString();
       const vote = approvalVote?.trim();
+      const note = mayordomiaNote?.trim();
       const docsToUpdate: TeamMemberDoc[] = [];
 
       for (const memberId of memberIds) {
@@ -698,6 +705,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...existing,
           status,
           approvalVote: status === 'Aprobado' ? vote || existing.approvalVote : vote || existing.approvalVote,
+          mayordomiaNote: note ? note : undefined,
           updatedAt: now,
         });
       }

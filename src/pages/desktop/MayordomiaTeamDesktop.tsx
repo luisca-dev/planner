@@ -24,6 +24,7 @@ export const MayordomiaTeamDesktop: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<TeamStatusFilter>('Todos');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [approvalVote, setApprovalVote] = useState('');
+  const [mayordomiaNote, setMayordomiaNote] = useState('');
   const [voteError, setVoteError] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -70,6 +71,7 @@ export const MayordomiaTeamDesktop: React.FC = () => {
     setSelectedDeptId(deptId);
     setSelectedIds(new Set());
     setVoteError(false);
+    setMayordomiaNote('');
   };
 
   const allVisibleSelected =
@@ -103,8 +105,14 @@ export const MayordomiaTeamDesktop: React.FC = () => {
     setVoteError(false);
     setSaving(true);
     try {
-      await reviewTeamMembers(Array.from(selectedIds), 'Aprobado', approvalVote.trim());
+      await reviewTeamMembers(
+        Array.from(selectedIds),
+        'Aprobado',
+        approvalVote.trim(),
+        mayordomiaNote
+      );
       setSelectedIds(new Set());
+      setMayordomiaNote('');
     } finally {
       setSaving(false);
     }
@@ -115,8 +123,9 @@ export const MayordomiaTeamDesktop: React.FC = () => {
     setVoteError(false);
     setSaving(true);
     try {
-      await reviewTeamMembers(Array.from(selectedIds), 'Rechazado');
+      await reviewTeamMembers(Array.from(selectedIds), 'Rechazado', undefined, mayordomiaNote);
       setSelectedIds(new Set());
+      setMayordomiaNote('');
     } finally {
       setSaving(false);
     }
@@ -287,7 +296,7 @@ export const MayordomiaTeamDesktop: React.FC = () => {
                     <th className="py-3 px-3">Profesión</th>
                     <th className="py-3 px-3">Cargo</th>
                     <th className="py-3 px-3">Estado</th>
-                    <th className="py-3 px-4">Voto / Junta</th>
+                    <th className="py-3 px-4">Voto / Nota</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-light-outline-variant/60 text-body-sm">
@@ -364,8 +373,17 @@ export const MayordomiaTeamDesktop: React.FC = () => {
                           </span>
                         </td>
                         <td className="py-3 px-4 font-body text-body-sm text-light-on-surface-variant">
-                          {member.approvalVote ? (
-                            <span className="text-success font-medium">{member.approvalVote}</span>
+                          {member.approvalVote || member.mayordomiaNote ? (
+                            <div className="flex flex-col gap-0.5">
+                              {member.approvalVote && (
+                                <span className="text-success font-medium">{member.approvalVote}</span>
+                              )}
+                              {member.mayordomiaNote && (
+                                <span className="text-light-on-surface-variant text-label-sm">
+                                  Nota: {member.mayordomiaNote}
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <span className="text-light-outline">—</span>
                           )}
@@ -400,7 +418,7 @@ export const MayordomiaTeamDesktop: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 flex-1 justify-end">
-            <div className="flex flex-col min-w-[320px] max-w-md flex-1">
+            <div className="flex flex-col min-w-[240px] max-w-sm flex-1">
               <input
                 type="text"
                 value={approvalVote}
@@ -421,6 +439,17 @@ export const MayordomiaTeamDesktop: React.FC = () => {
                   Ingresa el voto o junta de aprobación antes de aprobar.
                 </span>
               )}
+            </div>
+
+            <div className="flex flex-col min-w-[220px] max-w-xs flex-1">
+              <input
+                type="text"
+                value={mayordomiaNote}
+                onChange={(e) => setMayordomiaNote(e.target.value)}
+                placeholder="Nota de Mayordomía (opcional)"
+                aria-label="Nota de Mayordomía"
+                className="w-full rounded-md border border-light-outline-variant px-3 py-2 text-body-sm text-light-on-surface bg-light-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+              />
             </div>
 
             <button
