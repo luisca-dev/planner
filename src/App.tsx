@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { MiaProvider, useMia } from './context/MiaContext';
+import { ToastProvider } from './context/ToastContext';
 import { APP_BRAND } from './constants/app';
 import type { ActivityDoc, UserDoc } from './types/mia';
 import {
@@ -234,8 +235,10 @@ function MiaAppShell() {
 
 export default function App() {
   return (
-    <MiaProvider>
-      <MiaAppShell />
-    </MiaProvider>
+    <ToastProvider>
+      <MiaProvider>
+        <MiaAppShell />
+      </MiaProvider>
+    </ToastProvider>
   );
 }

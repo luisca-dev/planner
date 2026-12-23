@@ -11,8 +11,10 @@ import {
   safeSetItemOk,
 } from '../services/pouchHelpers';
 import {
+  applyDocChanges,
   EMPTY_DOCS_STATE,
   partitionAllDocs,
+  type DocChangeEvent,
   type MiaDocsState,
 } from '../services/docStore';
 
@@ -146,10 +148,40 @@ export function usePouchDatabase({
     setDocsState(nextState);
   }, [db]);
 
-  // 3. Initial load + live changes listener
+  const applyLocalDocs = useCallback((docs: Array<Record<string, unknown>>) => {
+    if (docs.length === 0) return;
+    const events: DocChangeEvent[] = docs.map((d) => ({
+      id: String(d._id),
+      doc: d,
+    }));
+    setDocsState((prev) => {
+      const next = applyDocChanges(prev, events);
+      activitiesRef.current = next.activities;
+      return next;
+    });
+  }, []);
+
+  // 3. Initial load + batched live changes listener
   useEffect(() => {
     if (!db) return;
     let active = true;
+    let pendingChanges: DocChangeEvent[] = [];
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const flushChanges = () => {
+      flushTimer = null;
+      if (!active || pendingChanges.length === 0) {
+        pendingChanges = [];
+        return;
+      }
+      const batch = pendingChanges;
+      pendingChanges = [];
+      setDocsState((prev) => {
+        const next = applyDocChanges(prev, batch);
+        activitiesRef.current = next.activities;
+        return next;
+      });
+    };
 
     const init = async () => {
       try {
@@ -187,11 +219,24 @@ export function usePouchDatabase({
             }
           }
         }
-        reloadAllDocs();
+
+        pendingChanges.push({
+          id: change.id,
+          deleted: change.deleted,
+          doc: change.doc as unknown as Record<string, unknown> | undefined,
+        });
+        if (!flushTimer) {
+          flushTimer = setTimeout(flushChanges, 50);
+        }
       });
 
     return () => {
       active = false;
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      pendingChanges = [];
       changes.cancel();
     };
   }, [db, reloadAllDocs, showToast, currentUserRef]);
@@ -311,5 +356,6 @@ export function usePouchDatabase({
     triggerSync,
     switchRemoteDb,
     reloadAllDocs,
+    applyLocalDocs,
   };
 }

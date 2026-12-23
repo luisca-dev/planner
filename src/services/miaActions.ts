@@ -36,7 +36,7 @@ export interface MiaActionsDeps {
   db: PouchDB.Database | null;
   currentUser: UserDoc | null;
   currentDepartment: DepartmentDoc | null;
-  reloadAllDocs: () => Promise<void>;
+  applyLocalDocs: (docs: Array<Record<string, unknown>>) => void;
   showToast: (message: string, type?: ToastMessage['type']) => void;
 }
 
@@ -44,56 +44,60 @@ export function createMiaActions({
   db,
   currentUser,
   currentDepartment,
-  reloadAllDocs,
+  applyLocalDocs,
   showToast,
 }: MiaActionsDeps) {
+  const applyOne = (doc: unknown) => {
+    applyLocalDocs([doc as Record<string, unknown>]);
+  };
+
   return {
     completeUserProfile: async (data: UserProfileInput) => {
       if (!db || !currentUser) return;
-      await completeUserProfileDoc(db, currentUser, data);
-      await reloadAllDocs();
+      const saved = await completeUserProfileDoc(db, currentUser, data);
+      applyOne(saved);
       showToast('Datos guardados. ¡Bienvenido a MIA!', 'success');
     },
 
     proposeActivity: async (input: ActivityFormInput) => {
       if (!db || !currentUser || !currentDepartment) return;
-      await proposeActivityDoc(db, currentUser, currentDepartment, input);
-      await reloadAllDocs();
+      const saved = await proposeActivityDoc(db, currentUser, currentDepartment, input);
+      applyOne(saved);
       showToast('Propuesta enviada a Mayordomía', 'success');
     },
 
     updateActivity: async (activityId: string, input: ActivityFormInput) => {
       if (!db) return;
-      await updateActivityDoc(db, activityId, input);
-      await reloadAllDocs();
+      const saved = await updateActivityDoc(db, activityId, input);
+      applyOne(saved);
       showToast('Propuesta actualizada', 'success');
     },
 
     cancelActivity: async (activityId: string) => {
       if (!db) return;
-      await cancelActivityDoc(db, activityId);
-      await reloadAllDocs();
+      const saved = await cancelActivityDoc(db, activityId);
+      applyOne(saved);
       showToast('Actividad cancelada', 'success');
     },
 
     reviewActivity: async (activityId: string, input: ActivityReviewInput) => {
       if (!db) return;
-      const { toastMessage } = await reviewActivityDoc(db, activityId, input);
-      await reloadAllDocs();
+      const { doc, toastMessage } = await reviewActivityDoc(db, activityId, input);
+      applyOne(doc);
       showToast(toastMessage, 'success');
     },
 
     proposeTeamMember: async (input: TeamMemberFormInput) => {
       if (!db || !currentUser || !currentDepartment) return;
-      await proposeTeamMemberDoc(db, currentUser, currentDepartment, input);
-      await reloadAllDocs();
+      const saved = await proposeTeamMemberDoc(db, currentUser, currentDepartment, input);
+      applyOne(saved);
       showToast('Miembro propuesto para aprobación', 'success');
     },
 
     updateTeamMember: async (memberId: string, input: TeamMemberFormInput) => {
       if (!db) return;
-      await updateTeamMemberDoc(db, memberId, input);
-      await reloadAllDocs();
+      const saved = await updateTeamMemberDoc(db, memberId, input);
+      applyOne(saved);
       showToast('Miembro propuesto actualizado', 'success');
     },
 
@@ -104,42 +108,42 @@ export function createMiaActions({
       mayordomiaNote?: string
     ) => {
       if (!db || memberIds.length === 0) return;
-      const { toastMessage, toastType } = await reviewTeamMembersDocs(
+      const { docs, toastMessage, toastType } = await reviewTeamMembersDocs(
         db,
         memberIds,
         status,
         approvalVote,
         mayordomiaNote
       );
-      await reloadAllDocs();
+      applyLocalDocs(docs as unknown as Array<Record<string, unknown>>);
       showToast(toastMessage, toastType);
     },
 
     proposeAcquisition: async (input: AcquisitionFormInput) => {
       if (!db || !currentUser || !currentDepartment) return;
-      await proposeAcquisitionDoc(db, currentUser, currentDepartment, input);
-      await reloadAllDocs();
+      const saved = await proposeAcquisitionDoc(db, currentUser, currentDepartment, input);
+      applyOne(saved);
       showToast('Propuesta de adquisición enviada', 'success');
     },
 
     updateAcquisition: async (acquisitionId: string, input: AcquisitionFormInput) => {
       if (!db) return;
-      await updateAcquisitionDoc(db, acquisitionId, input);
-      await reloadAllDocs();
+      const saved = await updateAcquisitionDoc(db, acquisitionId, input);
+      applyOne(saved);
       showToast('Propuesta de adquisición actualizada', 'success');
     },
 
     cancelAcquisition: async (acquisitionId: string) => {
       if (!db) return;
-      await cancelAcquisitionDoc(db, acquisitionId);
-      await reloadAllDocs();
+      const saved = await cancelAcquisitionDoc(db, acquisitionId);
+      applyOne(saved);
       showToast('Propuesta de adquisición cancelada', 'success');
     },
 
     reviewAcquisition: async (acquisitionId: string, input: AcquisitionReviewInput) => {
       if (!db) return;
-      const { toastMessage } = await reviewAcquisitionDoc(db, acquisitionId, input);
-      await reloadAllDocs();
+      const { doc, toastMessage } = await reviewAcquisitionDoc(db, acquisitionId, input);
+      applyOne(doc);
       showToast(toastMessage, 'success');
     },
   };

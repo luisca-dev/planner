@@ -17,8 +17,9 @@ import type {
   ToastMessage,
   UserDoc,
 } from '../types/mia';
-import { LS_SESSION_USER, TOAST_TIMEOUT_MS } from '../constants/db';
+import { LS_SESSION_USER } from '../constants/db';
 import { matchesPhone, normalizeUsername } from '../utils/conflicts';
+import { useToast } from './ToastContext';
 import { usePouchDatabase } from '../hooks/usePouchDatabase';
 import { safeGetItem, safeRemoveItem, safeSetItemOk } from '../services/pouchHelpers';
 import {
@@ -57,7 +58,6 @@ interface MiaContextValue extends MiaActions {
   syncStatus: SyncStatus;
   syncError: string | null;
   isRemoteLocked: boolean;
-  toasts: ToastMessage[];
   showToast: (message: string, type?: ToastMessage['type']) => void;
   triggerSync: () => void;
   switchRemoteDb: (newUrl: string | null) => Promise<void>;
@@ -70,19 +70,11 @@ interface MiaContextValue extends MiaActions {
 const MiaContext = createContext<MiaContextValue | undefined>(undefined);
 
 export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const { showToast } = useToast();
   const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
     safeGetItem(LS_SESSION_USER)
   );
   const currentUserRef = useRef<UserDoc | null>(null);
-
-  const showToast = useCallback((message: string, type: ToastMessage['type'] = 'success') => {
-    const id = Date.now() + Math.floor(Math.random() * 1000);
-    setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, TOAST_TIMEOUT_MS);
-  }, []);
 
   const clearSession = useCallback(() => {
     safeRemoveItem(LS_SESSION_USER);
@@ -99,6 +91,7 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     triggerSync,
     switchRemoteDb,
     reloadAllDocs,
+    applyLocalDocs,
   } = usePouchDatabase({
     showToast,
     currentUserRef,
@@ -156,10 +149,10 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         db,
         currentUser,
         currentDepartment,
-        reloadAllDocs,
+        applyLocalDocs,
         showToast,
       }),
-    [db, currentUser, currentDepartment, reloadAllDocs, showToast]
+    [db, currentUser, currentDepartment, applyLocalDocs, showToast]
   );
 
   const contextValue = useMemo<MiaContextValue>(
@@ -181,7 +174,6 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       syncStatus,
       syncError,
       isRemoteLocked,
-      toasts,
       showToast,
       triggerSync,
       switchRemoteDb,
@@ -200,7 +192,6 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       syncStatus,
       syncError,
       isRemoteLocked,
-      toasts,
       showToast,
       triggerSync,
       switchRemoteDb,
