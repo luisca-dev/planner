@@ -75,26 +75,26 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   );
   const [submitting, setSubmitting] = useState(false);
 
-  if (!currentDepartment) return null;
-
-  const currentCommittedTotal = activities
-    .filter(
-      (a) =>
-        a.departmentId === currentDepartment._id &&
-        a.status !== 'Cancelada' &&
-        a._id !== activityToEdit?._id
-    )
-    .reduce(
-      (sum, a) =>
-        sum +
-        (a.status === 'Aprobada' || a.status === 'Completada'
-          ? (a.approvedBudget ?? a.requestedBudget ?? 0)
-          : (a.requestedBudget || 0)),
-      0
-    );
+  const currentCommittedTotal = currentDepartment
+    ? activities
+        .filter(
+          (a) =>
+            a.departmentId === currentDepartment._id &&
+            a.status !== 'Cancelada' &&
+            a._id !== activityToEdit?._id
+        )
+        .reduce(
+          (sum, a) =>
+            sum +
+            (a.status === 'Aprobada' || a.status === 'Completada'
+              ? (a.approvedBudget ?? a.requestedBudget ?? 0)
+              : (a.requestedBudget || 0)),
+          0
+        )
+    : 0;
 
   const parsedBudget = Math.max(0, parseFloat(budgetStr) || 0);
-  const maxBudget = currentDepartment.maxBudget || 0;
+  const maxBudget = currentDepartment?.maxBudget || 0;
   const hasBudgetCap = maxBudget > 0;
   const availableBefore = maxBudget - currentCommittedTotal;
   const projectedTotal = currentCommittedTotal + parsedBudget;
@@ -155,7 +155,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   const candidate = useMemo(
     () => ({
       _id: activityToEdit?._id,
-      departmentId: currentDepartment._id,
+      departmentId: currentDepartment?._id ?? '',
       requestedDate,
       requestedEndDate,
       recurrence: normalizedRecurrence,
@@ -166,13 +166,15 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
       space: spaceLabel,
       spaces: selectedSpaces,
     }),
-    [activityToEdit?._id, currentDepartment._id, requestedDate, requestedEndDate, normalizedRecurrence, timeSlot, startTime, endTime, allDay, spaceLabel, selectedSpaces]
+    [activityToEdit?._id, currentDepartment?._id, requestedDate, requestedEndDate, normalizedRecurrence, timeSlot, startTime, endTime, allDay, spaceLabel, selectedSpaces]
   );
 
   const liveConflicts = useMemo(
-    () => findActivityConflicts(candidate, activities),
-    [candidate, activities]
+    () => (currentDepartment ? findActivityConflicts(candidate, activities) : []),
+    [currentDepartment, candidate, activities]
   );
+
+  if (!currentDepartment) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
