@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { MiaProvider, useMia } from './context/MiaContext';
 import { ToastProvider } from './context/ToastContext';
 import { APP_BRAND } from './constants/app';
@@ -22,7 +22,11 @@ import { ProposeActivityView } from './pages/ProposeActivityView';
 import { TeamView } from './pages/TeamView';
 import { InventoryView } from './pages/InventoryView';
 import { SettingsModal } from './pages/SettingsModal';
-import { MayordomiaDesktopShell } from './pages/desktop/MayordomiaDesktopShell';
+const MayordomiaDesktopShell = lazy(() =>
+  import('./pages/desktop/MayordomiaDesktopShell').then((m) => ({
+    default: m.MayordomiaDesktopShell,
+  }))
+);
 
 function MiaAppShell() {
   const { ready, currentUser, currentDepartment, activities, teamMembers, acquisitions } = useMia();
@@ -88,6 +92,55 @@ function MiaAppShell() {
     );
   }
 
+  const renderMobileShell = (wrapperClassName: string) => (
+    <div className={wrapperClassName}>
+      <AppHeader
+        onOpenSettings={() => setIsSettingsOpen(true)}
+        unreadCount={unreadNotifications.length}
+        onOpenNotifications={() => setIsNotificationsOpen(true)}
+      />
+      <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
+        {activeTab === 'home' && (
+          <HomeView
+            onNavigateTab={setActiveTab}
+            onOpenPropose={() => {
+              setEditingActivity(null);
+              setIsProposeOpen(true);
+            }}
+            unreadNotifications={unreadNotifications}
+            onOpenNotifications={() => setIsNotificationsOpen(true)}
+            onDismissNotifications={markAllNotificationsRead}
+            onSelectNotification={handleSelectNotification}
+          />
+        )}
+        {activeTab === 'team' && (
+          <TeamView
+            focusMemberId={focusTarget?.tab === 'team' ? focusTarget.id : null}
+            focusNonce={focusTarget?.nonce}
+          />
+        )}
+        {activeTab === 'inventory' && (
+          <InventoryView
+            focusAcquisitionId={focusTarget?.tab === 'inventory' ? focusTarget.id : null}
+            focusNonce={focusTarget?.nonce}
+          />
+        )}
+        {activeTab === 'activities' && (
+          <ActivitiesView
+            onOpenPropose={() => {
+              setEditingActivity(null);
+              setIsProposeOpen(true);
+            }}
+            onEditActivity={(act) => setEditingActivity(act)}
+            focusActivityId={focusTarget?.tab === 'activities' ? focusTarget.id : null}
+            focusNonce={focusTarget?.nonce}
+          />
+        )}
+      </main>
+      <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
+    </div>
+  );
+
   let content: React.ReactNode;
 
   if (!currentUser) {
@@ -115,104 +168,24 @@ function MiaAppShell() {
     content = (
       <>
         <div className="hidden lg:flex h-[100dvh] w-full">
-          <MayordomiaDesktopShell onOpenSettings={() => setIsSettingsOpen(true)} />
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center bg-light-surface text-light-on-surface-variant font-body text-body-md">
+                Cargando panel...
+              </div>
+            }
+          >
+            <MayordomiaDesktopShell onOpenSettings={() => setIsSettingsOpen(true)} />
+          </Suspense>
         </div>
-        <div className="lg:hidden h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden relative">
-          <AppHeader
-            onOpenSettings={() => setIsSettingsOpen(true)}
-            unreadCount={unreadNotifications.length}
-            onOpenNotifications={() => setIsNotificationsOpen(true)}
-          />
-          <main className="flex-1 overflow-y-auto overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
-            {activeTab === 'home' && (
-              <HomeView
-                onNavigateTab={setActiveTab}
-                onOpenPropose={() => {
-                  setEditingActivity(null);
-                  setIsProposeOpen(true);
-                }}
-                unreadNotifications={unreadNotifications}
-                onOpenNotifications={() => setIsNotificationsOpen(true)}
-                onDismissNotifications={markAllNotificationsRead}
-                onSelectNotification={handleSelectNotification}
-              />
-            )}
-            {activeTab === 'team' && (
-              <TeamView
-                focusMemberId={focusTarget?.tab === 'team' ? focusTarget.id : null}
-                focusNonce={focusTarget?.nonce}
-              />
-            )}
-            {activeTab === 'inventory' && (
-              <InventoryView
-                focusAcquisitionId={focusTarget?.tab === 'inventory' ? focusTarget.id : null}
-                focusNonce={focusTarget?.nonce}
-              />
-            )}
-            {activeTab === 'activities' && (
-              <ActivitiesView
-                onOpenPropose={() => {
-                  setEditingActivity(null);
-                  setIsProposeOpen(true);
-                }}
-                onEditActivity={(act) => setEditingActivity(act)}
-                focusActivityId={focusTarget?.tab === 'activities' ? focusTarget.id : null}
-                focusNonce={focusTarget?.nonce}
-              />
-            )}
-          </main>
-          <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
-        </div>
+        {renderMobileShell(
+          'lg:hidden h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden relative'
+        )}
       </>
     );
   } else {
-    content = (
-      <div className="h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden relative">
-        <AppHeader
-          onOpenSettings={() => setIsSettingsOpen(true)}
-          unreadCount={unreadNotifications.length}
-          onOpenNotifications={() => setIsNotificationsOpen(true)}
-        />
-        <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
-          {activeTab === 'home' && (
-            <HomeView
-              onNavigateTab={setActiveTab}
-              onOpenPropose={() => {
-                setEditingActivity(null);
-                setIsProposeOpen(true);
-              }}
-              unreadNotifications={unreadNotifications}
-              onOpenNotifications={() => setIsNotificationsOpen(true)}
-              onDismissNotifications={markAllNotificationsRead}
-              onSelectNotification={handleSelectNotification}
-            />
-          )}
-          {activeTab === 'team' && (
-            <TeamView
-              focusMemberId={focusTarget?.tab === 'team' ? focusTarget.id : null}
-              focusNonce={focusTarget?.nonce}
-            />
-          )}
-          {activeTab === 'inventory' && (
-              <InventoryView
-                focusAcquisitionId={focusTarget?.tab === 'inventory' ? focusTarget.id : null}
-                focusNonce={focusTarget?.nonce}
-              />
-            )}
-          {activeTab === 'activities' && (
-            <ActivitiesView
-              onOpenPropose={() => {
-                setEditingActivity(null);
-                setIsProposeOpen(true);
-              }}
-              onEditActivity={(act) => setEditingActivity(act)}
-              focusActivityId={focusTarget?.tab === 'activities' ? focusTarget.id : null}
-              focusNonce={focusTarget?.nonce}
-            />
-          )}
-        </main>
-        <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
-      </div>
+    content = renderMobileShell(
+      'h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden relative'
     );
   }
 
