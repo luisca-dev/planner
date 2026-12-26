@@ -44,6 +44,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
     isElderAdvisor,
     activities,
     teamMembers,
+    inventoryItems,
+    inventoryLoans,
     acquisitions,
     spiritualReminders,
     strategicPriorities,
@@ -54,6 +56,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const myActivities = activities.filter((a) => a.departmentId === currentDepartment._id);
   const activeActivities = myActivities.filter((a) => a.status !== 'Cancelada');
   const myTeam = teamMembers.filter((m) => m.departmentId === currentDepartment._id);
+  const myInventoryItems = inventoryItems.filter(
+    (i) => i.departmentId === currentDepartment._id && i.status !== 'Baja'
+  );
+  const myActiveLoans = inventoryLoans.filter(
+    (l) => l.departmentId === currentDepartment._id && l.status === 'En préstamo'
+  );
   const myAcquisitions = acquisitions.filter(
     (a) => a.departmentId === currentDepartment._id && a.status !== 'Cancelada'
   );
@@ -326,7 +334,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
       </section>
 
-      {/* Plan de adquisiciones */}
+      {/* Inventario y adquisiciones */}
       <button
         type="button"
         onClick={() => onNavigateTab('inventory')}
@@ -337,11 +345,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <Icon name="inventory_2" className="text-[20px]" />
           </div>
           <div className="min-w-0">
-            <p className="font-label text-label-md text-light-on-surface">Plan de adquisiciones</p>
+            <p className="font-label text-label-md text-light-on-surface">
+              Inventario y adquisiciones
+            </p>
             <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums truncate">
-              {myAcquisitions.length === 0
-                ? 'Sin adquisiciones propuestas'
-                : `${myAcquisitions.length} ${myAcquisitions.length === 1 ? 'solicitud' : 'solicitudes'} · Est. ${formatCurrency(totalAcquisitionsCost)}`}
+              {myInventoryItems.length === 0 && myAcquisitions.length === 0
+                ? 'Sin bienes ni adquisiciones registrados'
+                : [
+                    myInventoryItems.length > 0
+                      ? `${myInventoryItems.length} ${myInventoryItems.length === 1 ? 'bien' : 'bienes'}`
+                      : null,
+                    myActiveLoans.length > 0
+                      ? `${myActiveLoans.length} en préstamo`
+                      : null,
+                    myAcquisitions.length > 0
+                      ? `${myAcquisitions.length} ${myAcquisitions.length === 1 ? 'adquisición' : 'adquisiciones'} (${formatCurrency(totalAcquisitionsCost)})`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
             </p>
           </div>
         </div>

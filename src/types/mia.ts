@@ -24,12 +24,17 @@ export type AcquisitionStatus =
 
 export type AcquisitionPriority = 'Alta' | 'Media' | 'Baja';
 
+export type InventoryOrigin = 'initial' | 'acquisition';
+export type InventoryItemStatus = 'Activo' | 'Baja';
+export type InventoryCondition = 'Bueno' | 'Regular' | 'Malo' | 'En mantenimiento';
+export type InventoryLoanStatus = 'En préstamo' | 'Devuelto';
+
 export type UserRole = 'director' | 'mayordomia' | 'tesoreria';
 
 export interface BaseDoc {
   _id: string;
   _rev?: string;
-  type: 'user' | 'department' | 'activity' | 'team_member' | 'inventory_item' | 'acquisition' | 'action_units' | 'spiritual_reminder' | 'spaces' | 'strategic_priorities' | 'team_roles';
+  type: 'user' | 'department' | 'activity' | 'team_member' | 'inventory_item' | 'inventory_loan' | 'acquisition' | 'action_units' | 'spiritual_reminder' | 'spaces' | 'strategic_priorities' | 'team_roles';
   createdAt: string;
   updatedAt: string;
 }
@@ -135,16 +140,55 @@ export interface TeamMemberDoc extends BaseDoc {
   proposedBy: string;
 }
 
+export interface InventoryDecommissionEntry {
+  quantity: number;
+  reason: string;
+  date: string;
+  by: string;
+}
+
 export interface InventoryItemDoc extends BaseDoc {
   type: 'inventory_item';
   departmentId: string;
+  departmentName?: string;
   name: string;
   kind: 'individual' | 'quantity';
   code?: string;
+  group?: string;
+  condition?: InventoryCondition;
+  conditionNote?: string;
   quantity: number;
   availableQuantity: number;
   estimatedLifeYears: number;
   usedYears: number;
+  origin?: InventoryOrigin;
+  location?: string;
+  status?: InventoryItemStatus;
+  decommissionNote?: string;
+  decommissionedQuantity?: number;
+  decommissionHistory?: InventoryDecommissionEntry[];
+  yearEndDelivered?: boolean;
+  yearEndDeliveredAt?: string;
+  sourceAcquisitionId?: string;
+  createdBy?: string;
+}
+
+export interface InventoryLoanDoc extends BaseDoc {
+  type: 'inventory_loan';
+  departmentId: string;
+  departmentName?: string;
+  itemId: string;
+  itemName: string;
+  itemCode?: string;
+  itemKind: 'individual' | 'quantity';
+  quantity: number;
+  borrowerName: string;
+  checkoutDate: string; // YYYY-MM-DD
+  returnDate: string; // YYYY-MM-DD
+  returnedAt?: string;
+  status: InventoryLoanStatus;
+  notes?: string;
+  createdBy: string;
 }
 
 export interface AcquisitionDoc extends BaseDoc {

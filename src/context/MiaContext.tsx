@@ -10,6 +10,8 @@ import type {
   AcquisitionDoc,
   ActivityDoc,
   DepartmentDoc,
+  InventoryItemDoc,
+  InventoryLoanDoc,
   SpiritualReminderDoc,
   StrategicPriority,
   SyncStatus,
@@ -28,6 +30,8 @@ import {
   type AcquisitionReviewInput,
   type ActivityFormInput,
   type ActivityReviewInput,
+  type InventoryItemFormInput,
+  type InventoryLoanFormInput,
   type MiaActions,
   type TeamMemberFormInput,
 } from '../services/miaActions';
@@ -38,6 +42,8 @@ export type {
   TeamMemberFormInput,
   AcquisitionFormInput,
   AcquisitionReviewInput,
+  InventoryItemFormInput,
+  InventoryLoanFormInput,
 };
 
 interface MiaContextValue extends MiaActions {
@@ -47,6 +53,8 @@ interface MiaContextValue extends MiaActions {
   departments: DepartmentDoc[];
   activities: ActivityDoc[];
   teamMembers: TeamMemberDoc[];
+  inventoryItems: InventoryItemDoc[];
+  inventoryLoans: InventoryLoanDoc[];
   acquisitions: AcquisitionDoc[];
   spiritualReminders: SpiritualReminderDoc[];
   actionUnits: string[];
@@ -196,6 +204,8 @@ export const MiaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       departments: docsState.departments,
       activities: docsState.activities,
       teamMembers: docsState.teamMembers,
+      inventoryItems: docsState.inventoryItems,
+      inventoryLoans: docsState.inventoryLoans,
       acquisitions: docsState.acquisitions,
       spiritualReminders: docsState.spiritualReminders,
       actionUnits: docsState.actionUnits,

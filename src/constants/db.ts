@@ -3,6 +3,9 @@ import type {
   AcquisitionPriority,
   AcquisitionStatus,
   ActivityStatus,
+  InventoryCondition,
+  InventoryItemStatus,
+  InventoryLoanStatus,
   SyncStatus,
 } from '../types/mia';
 
@@ -111,5 +114,62 @@ export const ACQUISITION_STATUSES: AcquisitionStatus[] = [
   'Observada',
   'Cancelada',
 ];
+
+export const INVENTORY_ITEM_STATUSES: InventoryItemStatus[] = ['Activo', 'Baja'];
+export const INVENTORY_CONDITIONS: InventoryCondition[] = [
+  'Bueno',
+  'Regular',
+  'Malo',
+  'En mantenimiento',
+];
+export const INVENTORY_CONDITION_META: Record<
+  InventoryCondition,
+  { icon: string; badgeClass: string }
+> = {
+  Bueno: {
+    icon: 'check_circle',
+    badgeClass: 'bg-success-container text-on-success-container',
+  },
+  Regular: {
+    icon: 'info',
+    badgeClass: 'bg-warning-container text-on-warning-container',
+  },
+  'En mantenimiento': {
+    icon: 'build',
+    badgeClass: 'bg-warning-container text-on-warning-container',
+  },
+  Malo: {
+    icon: 'report_problem',
+    badgeClass: 'bg-light-error-container text-light-on-error-container',
+  },
+};
+export const INVENTORY_LOAN_STATUSES: InventoryLoanStatus[] = ['En préstamo', 'Devuelto'];
+
+export const INVENTORY_LOAN_STATUS_META: Record<
+  InventoryLoanStatus,
+  { icon: string; badgeClass: string }
+> = {
+  'En préstamo': {
+    icon: 'swap_horiz',
+    badgeClass: 'bg-warning-container text-on-warning-container',
+  },
+  Devuelto: {
+    icon: 'check_circle',
+    badgeClass: 'bg-success-container text-on-success-container',
+  },
+};
+
+export function getUsefulLifeStatus(usedYears: number, estimatedLifeYears: number): {
+  pct: number;
+  level: 'none' | 'normal' | 'warning' | 'critical';
+} {
+  if (!estimatedLifeYears || estimatedLifeYears <= 0) {
+    return { pct: 0, level: 'none' };
+  }
+  const pct = Math.min(100, Math.max(0, Math.round((Math.max(0, usedYears) / estimatedLifeYears) * 100)));
+  if (usedYears >= estimatedLifeYears) return { pct: 100, level: 'critical' };
+  if (pct >= 80) return { pct, level: 'warning' };
+  return { pct, level: 'normal' };
+}
 
 export const TOAST_TIMEOUT_MS = 4500;

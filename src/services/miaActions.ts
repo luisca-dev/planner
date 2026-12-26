@@ -1,4 +1,10 @@
-import type { DepartmentDoc, TeamMemberStatus, ToastMessage, UserDoc } from '../types/mia';
+import type {
+  DepartmentDoc,
+  InventoryItemDoc,
+  TeamMemberStatus,
+  ToastMessage,
+  UserDoc,
+} from '../types/mia';
 import { completeUserProfileDoc, type UserProfileInput } from './actions/users';
 import {
   cancelActivityDoc,
@@ -22,6 +28,16 @@ import {
   type AcquisitionFormInput,
   type AcquisitionReviewInput,
 } from './actions/acquisitions';
+import {
+  createInventoryItemDoc,
+  createInventoryLoanDoc,
+  decommissionInventoryItemDoc,
+  returnInventoryLoanDoc,
+  toggleDepartmentYearEndDeliveryDocs,
+  updateInventoryItemDoc,
+  type InventoryItemFormInput,
+  type InventoryLoanFormInput,
+} from './actions/inventory';
 
 export type {
   UserProfileInput,
@@ -30,6 +46,8 @@ export type {
   TeamMemberFormInput,
   AcquisitionFormInput,
   AcquisitionReviewInput,
+  InventoryItemFormInput,
+  InventoryLoanFormInput,
 };
 
 export interface MiaActionsDeps {
@@ -156,9 +174,75 @@ export function createMiaActions({
 
     reviewAcquisition: async (acquisitionId: string, input: AcquisitionReviewInput) => {
       if (!db) return;
-      const { doc, toastMessage } = await reviewAcquisitionDoc(db, acquisitionId, input);
-      applyOne(doc);
+      const { docs, toastMessage } = await reviewAcquisitionDoc(db, acquisitionId, input);
+      applyLocalDocs(docs as unknown as Array<Record<string, unknown>>);
       showToast(toastMessage, 'success');
+    },
+
+    createInventoryItem: async (input: InventoryItemFormInput) => {
+      if (!db || !currentUser || !currentDepartment) return;
+      const saved = await createInventoryItemDoc(db, currentUser, currentDepartment, input);
+      applyOne(saved);
+      showToast('Bien registrado en el inventario', 'success');
+    },
+
+    updateInventoryItem: async (itemId: string, input: InventoryItemFormInput) => {
+      if (!db) return;
+      const saved = await updateInventoryItemDoc(db, itemId, input);
+      applyOne(saved);
+      showToast('Bien actualizado', 'success');
+    },
+
+    decommissionInventoryItem: async (itemId: string, quantity?: number, reason?: string) => {
+      if (!db) return;
+      try {
+        const { doc, removedQuantity } = await decommissionInventoryItemDoc(db, itemId, {
+          quantity,
+          reason,
+          by: currentUser?.username || '',
+        });
+        applyOne(doc);
+        showToast(
+          doc.kind === 'quantity' && doc.status !== 'Baja'
+            ? `Se dieron de baja ${removedQuantity} ${removedQuantity === 1 ? 'unidad' : 'unidades'}`
+            : 'Bien dado de baja',
+          'success'
+        );
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'No se pudo dar de baja el bien', 'error');
+        throw err;
+      }
+    },
+
+    toggleYearEndDelivery: async (items: InventoryItemDoc[], delivered: boolean) => {
+      if (!db || items.length === 0) return;
+      const updated = await toggleDepartmentYearEndDeliveryDocs(db, items, delivered);
+      applyLocalDocs(updated as unknown as Array<Record<string, unknown>>);
+      showToast(
+        delivered
+          ? 'Entrega de fin de año registrada'
+          : 'Entrega de fin de año marcada en curso',
+        'success'
+      );
+    },
+
+    createInventoryLoan: async (input: InventoryLoanFormInput) => {
+      if (!db || !currentUser || !currentDepartment) return;
+      try {
+        const { docs } = await createInventoryLoanDoc(db, currentUser, currentDepartment, input);
+        applyLocalDocs(docs as unknown as Array<Record<string, unknown>>);
+        showToast('Solicitud de préstamo registrada', 'success');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'No se pudo registrar el préstamo', 'error');
+        throw err;
+      }
+    },
+
+    returnInventoryLoan: async (loanId: string) => {
+      if (!db) return;
+      const { docs } = await returnInventoryLoanDoc(db, loanId);
+      applyLocalDocs(docs as unknown as Array<Record<string, unknown>>);
+      showToast('Devolución registrada en inventario', 'success');
     },
   };
 }

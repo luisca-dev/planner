@@ -4,8 +4,10 @@ import type {
   AcquisitionPriority,
   AcquisitionStatus,
   DepartmentDoc,
+  InventoryItemDoc,
   UserDoc,
 } from '../../types/mia';
+import { createInventoryItemsFromAcquisition } from './inventory';
 
 export interface AcquisitionFormInput {
   name: string;
@@ -93,7 +95,7 @@ export async function reviewAcquisitionDoc(
   db: PouchDB.Database,
   acquisitionId: string,
   input: AcquisitionReviewInput
-): Promise<{ doc: AcquisitionDoc; toastMessage: string }> {
+): Promise<{ docs: Array<AcquisitionDoc | InventoryItemDoc>; toastMessage: string }> {
   const existing = await db.get<AcquisitionDoc>(acquisitionId);
   const vote = input.approvalVote?.trim();
   const note = input.mayordomiaNote?.trim();
@@ -110,17 +112,26 @@ export async function reviewAcquisitionDoc(
     updatedAt: new Date().toISOString(),
   };
   const res = await db.put(updated);
+  const savedAcq: AcquisitionDoc = { ...updated, _rev: res.rev };
+
+  let createdItems: InventoryItemDoc[] = [];
+  if (input.status === 'Comprada' && existing.status !== 'Comprada') {
+    createdItems = await createInventoryItemsFromAcquisition(db, savedAcq);
+  }
 
   const toastByStatus: Record<AcquisitionStatus, string> = {
     Aprobada: 'Adquisición aprobada',
-    Comprada: 'Adquisición marcada como comprada',
+    Comprada:
+      createdItems.length > 0
+        ? 'Adquisición marcada como comprada e incorporada al inventario'
+        : 'Adquisición marcada como comprada',
     Observada: 'Adquisición observada',
     Cancelada: 'Adquisición rechazada / cancelada',
     Propuesta: 'Adquisición devuelta a propuesta',
   };
 
   return {
-    doc: { ...updated, _rev: res.rev },
+    docs: [savedAcq, ...createdItems],
     toastMessage: toastByStatus[input.status] || 'Adquisición actualizada',
   };
 }

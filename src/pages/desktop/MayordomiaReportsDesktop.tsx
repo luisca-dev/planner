@@ -13,6 +13,7 @@ import {
 } from '../../utils/conflicts';
 import { formatRecurrenceSummary, isRecurringActivity } from '../../utils/recurrence';
 import { Icon } from '../../components/Icon';
+import { InventoryReportTab } from './components/InventoryReportTab';
 
 type ReportTab = 'budget_vs' | 'budget_remaining' | 'conflicts' | 'inventory';
 
@@ -295,7 +296,9 @@ export const MayordomiaReportsDesktop: React.FC<MayordomiaReportsDesktopProps> =
       </div>
 
       {/* Tab Content */}
-      {activeTab !== 'conflicts' ? (
+      {activeTab === 'inventory' ? (
+        <InventoryReportTab />
+      ) : activeTab !== 'conflicts' ? (
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-8 text-center flex flex-col items-center gap-3">
             <div className="w-12 h-12 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center">

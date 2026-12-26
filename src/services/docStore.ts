@@ -3,6 +3,8 @@ import type {
   ActionUnitsDoc,
   ActivityDoc,
   DepartmentDoc,
+  InventoryItemDoc,
+  InventoryLoanDoc,
   SpacesDoc,
   SpiritualReminderDoc,
   StrategicPrioritiesDoc,
@@ -23,6 +25,8 @@ export interface MiaDocsState {
   departments: DepartmentDoc[];
   activities: ActivityDoc[];
   teamMembers: TeamMemberDoc[];
+  inventoryItems: InventoryItemDoc[];
+  inventoryLoans: InventoryLoanDoc[];
   acquisitions: AcquisitionDoc[];
   spiritualReminders: SpiritualReminderDoc[];
   actionUnits: string[];
@@ -36,6 +40,8 @@ export const EMPTY_DOCS_STATE: MiaDocsState = {
   departments: [],
   activities: [],
   teamMembers: [],
+  inventoryItems: [],
+  inventoryLoans: [],
   acquisitions: [],
   spiritualReminders: [],
   actionUnits: [],
@@ -56,6 +62,18 @@ const compareActivities = (a: ActivityDoc, b: ActivityDoc): number =>
 const compareAcquisitions = (a: AcquisitionDoc, b: AcquisitionDoc): number =>
   (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt);
 
+const compareInventoryItems = (a: InventoryItemDoc, b: InventoryItemDoc): number =>
+  a.name.localeCompare(b.name, 'es');
+
+const compareInventoryLoans = (a: InventoryLoanDoc, b: InventoryLoanDoc): number => {
+  if (a.status !== b.status) {
+    return a.status === 'En préstamo' ? -1 : 1;
+  }
+  const dateCmp = (b.checkoutDate || '').localeCompare(a.checkoutDate || '');
+  if (dateCmp !== 0) return dateCmp;
+  return (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt);
+};
+
 function normalizeActivityDoc(raw: Record<string, unknown>): ActivityDoc {
   const act = raw as unknown as ActivityDoc;
   if ((act.status as string) === 'Postergada') {
@@ -73,6 +91,8 @@ export function partitionAllDocs(rawDocs: Record<string, unknown>[]): MiaDocsSta
   const departments: DepartmentDoc[] = [];
   const activities: ActivityDoc[] = [];
   const teamMembers: TeamMemberDoc[] = [];
+  const inventoryItems: InventoryItemDoc[] = [];
+  const inventoryLoans: InventoryLoanDoc[] = [];
   const acquisitions: AcquisitionDoc[] = [];
   const spiritualReminders: SpiritualReminderDoc[] = [];
   let actionUnits: string[] | null = null;
@@ -89,6 +109,10 @@ export function partitionAllDocs(rawDocs: Record<string, unknown>[]): MiaDocsSta
       activities.push(normalizeActivityDoc(d));
     } else if (d.type === 'team_member') {
       teamMembers.push(d as unknown as TeamMemberDoc);
+    } else if (d.type === 'inventory_item') {
+      inventoryItems.push(d as unknown as InventoryItemDoc);
+    } else if (d.type === 'inventory_loan') {
+      inventoryLoans.push(d as unknown as InventoryLoanDoc);
     } else if (d.type === 'acquisition') {
       acquisitions.push(d as unknown as AcquisitionDoc);
     } else if (d.type === 'spiritual_reminder') {
@@ -118,6 +142,8 @@ export function partitionAllDocs(rawDocs: Record<string, unknown>[]): MiaDocsSta
   }
 
   activities.sort(compareActivities);
+  inventoryItems.sort(compareInventoryItems);
+  inventoryLoans.sort(compareInventoryLoans);
   acquisitions.sort(compareAcquisitions);
 
   return {
@@ -125,6 +151,8 @@ export function partitionAllDocs(rawDocs: Record<string, unknown>[]): MiaDocsSta
     departments,
     activities,
     teamMembers,
+    inventoryItems,
+    inventoryLoans,
     acquisitions,
     spiritualReminders,
     actionUnits: actionUnits ?? [],
@@ -190,6 +218,12 @@ export function applyDocChange(prev: MiaDocsState, change: DocChangeEvent): MiaD
     const nextTeam = removeById(prev.teamMembers, change.id);
     if (nextTeam) return { ...prev, teamMembers: nextTeam };
 
+    const nextInvItems = removeById(prev.inventoryItems, change.id);
+    if (nextInvItems) return { ...prev, inventoryItems: nextInvItems };
+
+    const nextInvLoans = removeById(prev.inventoryLoans, change.id);
+    if (nextInvLoans) return { ...prev, inventoryLoans: nextInvLoans };
+
     const nextAcqs = removeById(prev.acquisitions, change.id);
     if (nextAcqs) return { ...prev, acquisitions: nextAcqs };
 
@@ -217,6 +251,22 @@ export function applyDocChange(prev: MiaDocsState, change: DocChangeEvent): MiaD
   if (d.type === 'team_member') {
     const next = upsertById(prev.teamMembers, d as unknown as TeamMemberDoc);
     return next ? { ...prev, teamMembers: next } : prev;
+  }
+  if (d.type === 'inventory_item') {
+    const next = upsertById(
+      prev.inventoryItems,
+      d as unknown as InventoryItemDoc,
+      compareInventoryItems
+    );
+    return next ? { ...prev, inventoryItems: next } : prev;
+  }
+  if (d.type === 'inventory_loan') {
+    const next = upsertById(
+      prev.inventoryLoans,
+      d as unknown as InventoryLoanDoc,
+      compareInventoryLoans
+    );
+    return next ? { ...prev, inventoryLoans: next } : prev;
   }
   if (d.type === 'acquisition') {
     const next = upsertById(prev.acquisitions, d as unknown as AcquisitionDoc, compareAcquisitions);
