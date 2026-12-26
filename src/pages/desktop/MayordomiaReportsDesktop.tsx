@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMia } from '../../context/MiaContext';
-import { ACTIVITY_STATUS_META, EXTERNAL_SPACE } from '../../constants/db';
+import { ACTIVITY_STATUS_META, EXTERNAL_SPACE, VIRTUAL_SPACE } from '../../constants/db';
 import type { ActivityDoc } from '../../types/mia';
 import {
   findActivityConflicts,
@@ -57,7 +57,7 @@ export const MayordomiaReportsDesktop: React.FC<MayordomiaReportsDesktopProps> =
   const [deptFilter, setDeptFilter] = useState<string>('all');
 
   const indoorSpaceOptions = useMemo(
-    () => spaces.filter((s) => s !== EXTERNAL_SPACE),
+    () => spaces.filter((s) => s !== EXTERNAL_SPACE && s !== VIRTUAL_SPACE),
     [spaces]
   );
 
@@ -432,7 +432,7 @@ export const MayordomiaReportsDesktop: React.FC<MayordomiaReportsDesktopProps> =
 
             <span className="inline-flex items-center gap-1.5 font-body text-body-sm text-light-outline">
               <Icon name="info" className="text-[16px]" />
-              <span>{EXTERNAL_SPACE} no genera conflictos</span>
+              <span>{EXTERNAL_SPACE} y {VIRTUAL_SPACE} no generan conflictos</span>
             </span>
           </div>
 

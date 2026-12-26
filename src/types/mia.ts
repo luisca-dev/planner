@@ -109,6 +109,7 @@ export interface ActivityDoc extends BaseDoc {
   space: string;
   spaces?: string[];
   externalLocation?: string;
+  virtualLink?: string;
   strategicPriorityId?: string;
   strategicPriorityIds?: string[];
   requestedBudget: number;

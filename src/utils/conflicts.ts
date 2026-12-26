@@ -6,7 +6,7 @@ import type {
   ActivityStatus,
   TeamMemberStatus,
 } from '../types/mia';
-import { EXTERNAL_SPACE } from '../constants/db';
+import { EXTERNAL_SPACE, VIRTUAL_SPACE } from '../constants/db';
 import { CURRENCY_SYMBOL, DNI_LENGTH } from '../constants/app';
 import { expandActivityOccurrences } from './recurrence';
 
@@ -43,7 +43,13 @@ export function getIndoorSpaces(
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean);
-  return list.filter((s) => s !== EXTERNAL_SPACE && !s.startsWith(`${EXTERNAL_SPACE}:`));
+  return list.filter(
+    (s) =>
+      s !== EXTERNAL_SPACE &&
+      !s.startsWith(`${EXTERNAL_SPACE}:`) &&
+      s !== VIRTUAL_SPACE &&
+      !s.startsWith(`${VIRTUAL_SPACE}:`)
+  );
 }
 
 export function getSharedConflictSpaces(

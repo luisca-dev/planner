@@ -5,7 +5,7 @@ import type {
   DepartmentDoc,
   UserDoc,
 } from '../../types/mia';
-import { EXTERNAL_SPACE } from '../../constants/db';
+import { EXTERNAL_SPACE, VIRTUAL_SPACE } from '../../constants/db';
 
 export interface ActivityFormInput {
   title: string;
@@ -19,6 +19,7 @@ export interface ActivityFormInput {
   allDay?: boolean;
   spaces: string[];
   externalLocation?: string;
+  virtualLink?: string;
   strategicPriorityIds: string[];
   requestedBudget: number;
   collaboratorDepartmentIds?: string[];
@@ -38,10 +39,19 @@ export interface ActivityMutationResult {
   toastMessage: string;
 }
 
-function formatSpacesLabel(spacesList: string[], externalLocation?: string): string {
-  const trimmed = externalLocation?.trim();
+function formatSpacesLabel(
+  spacesList: string[],
+  externalLocation?: string,
+  virtualLink?: string
+): string {
+  const trimmedExternal = externalLocation?.trim();
+  const trimmedVirtual = virtualLink?.trim();
   return spacesList
-    .map((s) => (s === EXTERNAL_SPACE && trimmed ? `${EXTERNAL_SPACE}: ${trimmed}` : s))
+    .map((s) => {
+      if (s === EXTERNAL_SPACE && trimmedExternal) return `${EXTERNAL_SPACE}: ${trimmedExternal}`;
+      if (s === VIRTUAL_SPACE && trimmedVirtual) return `${VIRTUAL_SPACE}: ${trimmedVirtual}`;
+      return s;
+    })
     .join(', ');
 }
 
@@ -59,6 +69,9 @@ function normalizeActivityInput(input: ActivityFormInput) {
   const trimmedExternalLocation = input.spaces.includes(EXTERNAL_SPACE)
     ? input.externalLocation?.trim() || undefined
     : undefined;
+  const trimmedVirtualLink = input.spaces.includes(VIRTUAL_SPACE)
+    ? input.virtualLink?.trim() || undefined
+    : undefined;
 
   return {
     title: input.title.trim(),
@@ -70,9 +83,10 @@ function normalizeActivityInput(input: ActivityFormInput) {
     startTime: input.allDay ? undefined : input.startTime,
     endTime: input.allDay ? undefined : input.endTime,
     allDay: Boolean(input.allDay),
-    space: formatSpacesLabel(input.spaces, trimmedExternalLocation),
+    space: formatSpacesLabel(input.spaces, trimmedExternalLocation, trimmedVirtualLink),
     spaces: input.spaces,
     externalLocation: trimmedExternalLocation,
+    virtualLink: trimmedVirtualLink,
     strategicPriorityId: input.strategicPriorityIds[0],
     strategicPriorityIds: input.strategicPriorityIds,
     requestedBudget: input.requestedBudget,
@@ -113,6 +127,7 @@ function buildCollaboratorDoc(
     space: organizerDoc.space,
     spaces: organizerDoc.spaces,
     externalLocation: organizerDoc.externalLocation,
+    virtualLink: organizerDoc.virtualLink,
     strategicPriorityId: organizerDoc.strategicPriorityId,
     strategicPriorityIds: organizerDoc.strategicPriorityIds,
     requestedBudget: 0,
@@ -210,6 +225,9 @@ export async function updateActivityDoc(
     const trimmedExternalLocation = input.spaces.includes(EXTERNAL_SPACE)
       ? input.externalLocation?.trim() || undefined
       : undefined;
+    const trimmedVirtualLink = input.spaces.includes(VIRTUAL_SPACE)
+      ? input.virtualLink?.trim() || undefined
+      : undefined;
     const updatedCollab: ActivityDoc = {
       ...existing,
       description: input.description.trim(),
@@ -217,9 +235,10 @@ export async function updateActivityDoc(
       startTime: input.allDay ? undefined : input.startTime,
       endTime: input.allDay ? undefined : input.endTime,
       allDay: Boolean(input.allDay),
-      space: formatSpacesLabel(input.spaces, trimmedExternalLocation),
+      space: formatSpacesLabel(input.spaces, trimmedExternalLocation, trimmedVirtualLink),
       spaces: input.spaces,
       externalLocation: trimmedExternalLocation,
+      virtualLink: trimmedVirtualLink,
       requestedBudget: input.requestedBudget,
       approvedBudget: undefined,
       status: existing.status === 'Observada' ? 'Propuesta' : existing.status,

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ACTIVITY_STATUS_META, EXTERNAL_SPACE } from '../../../constants/db';
+import { ACTIVITY_STATUS_META, EXTERNAL_SPACE, VIRTUAL_SPACE } from '../../../constants/db';
 import { CURRENCY_SYMBOL } from '../../../constants/app';
 import type { ActivityReviewInput } from '../../../services/miaActions';
 import type {
@@ -337,19 +337,43 @@ export const ActivityReviewPanel: React.FC<ActivityReviewPanelProps> = ({
       </div>
 
       {/* 1. Live Conflict Alert */}
-      {selectedIndoorSpaces.length === 0 ? (
-        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-3 flex items-start gap-2.5">
-          <Icon name="public" className="text-[18px] text-light-outline shrink-0 mt-0.5" />
-          <div className="text-body-sm text-light-on-surface-variant">
-            <p className="font-label text-label-md text-light-on-surface">
-              {activity.externalLocation
-                ? `${EXTERNAL_SPACE}: ${activity.externalLocation}`
-                : EXTERNAL_SPACE}
-            </p>
-            <p>No ocupa ambientes internos de la iglesia, por lo que no genera conflictos.</p>
+      {selectedIndoorSpaces.length === 0 ? (() => {
+        const isVirtual = Boolean(
+          activity.spaces?.includes(VIRTUAL_SPACE) ||
+            activity.space?.includes(VIRTUAL_SPACE)
+        );
+        const rawVirtualLink = activity.virtualLink?.trim();
+        const isClickableUrl = Boolean(rawVirtualLink && /^https?:\/\//i.test(rawVirtualLink));
+        return (
+          <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-3 flex items-start gap-2.5">
+            <Icon
+              name={isVirtual ? 'videocam' : 'public'}
+              className="text-[18px] text-light-outline shrink-0 mt-0.5"
+            />
+            <div className="text-body-sm text-light-on-surface-variant min-w-0">
+              <p className="font-label text-label-md text-light-on-surface break-words">
+                {activity.space ||
+                  (isVirtual
+                    ? VIRTUAL_SPACE
+                    : activity.externalLocation
+                      ? `${EXTERNAL_SPACE}: ${activity.externalLocation}`
+                      : EXTERNAL_SPACE)}
+              </p>
+              {isVirtual && rawVirtualLink && isClickableUrl && (
+                <a
+                  href={rawVirtualLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block mt-0.5 text-light-secondary underline break-all"
+                >
+                  {rawVirtualLink}
+                </a>
+              )}
+              <p>No ocupa ambientes internos de la iglesia, por lo que no genera conflictos.</p>
+            </div>
           </div>
-        </div>
-      ) : liveConflicts.length > 0 ? (
+        );
+      })() : liveConflicts.length > 0 ? (
         <div className="rounded-lg border border-light-error/40 bg-light-error-container p-3.5 flex flex-col gap-2">
           <div className="flex items-center gap-2 text-light-on-error-container">
             <Icon name="warning" className="text-[20px] shrink-0" />

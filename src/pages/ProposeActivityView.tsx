@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMia } from '../context/MiaContext';
-import { EXTERNAL_SPACE } from '../constants/db';
+import { EXTERNAL_SPACE, VIRTUAL_SPACE } from '../constants/db';
 import {
   CURRENCY_SYMBOL,
   DEFAULT_ACTIVITY_END_TIME,
@@ -76,6 +76,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   );
   const [collabSearch, setCollabSearch] = useState('');
   const [externalLocation, setExternalLocation] = useState(activityToEdit?.externalLocation || '');
+  const [virtualLink, setVirtualLink] = useState(activityToEdit?.virtualLink || '');
   const [description, setDescription] = useState(activityToEdit?.description || '');
   const [budgetStr, setBudgetStr] = useState(
     activityToEdit ? String(activityToEdit.requestedBudget ?? 0) : '0'
@@ -153,6 +154,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   );
   const spaceLabel = selectedSpaces.join(', ');
   const hasExternalSpace = selectedSpaces.includes(EXTERNAL_SPACE);
+  const hasVirtualSpace = selectedSpaces.includes(VIRTUAL_SPACE);
   const missingExternalLocation = hasExternalSpace && !externalLocation.trim();
 
   const toggleSpace = (sp: string) => {
@@ -239,6 +241,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
           allDay,
           spaces: selectedSpaces,
           externalLocation: hasExternalSpace ? externalLocation.trim() : undefined,
+          virtualLink: hasVirtualSpace ? virtualLink.trim() || undefined : undefined,
           strategicPriorityIds,
           requestedBudget: parsedBudget,
         });
@@ -273,6 +276,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
         allDay,
         spaces: selectedSpaces,
         externalLocation: hasExternalSpace ? externalLocation.trim() : undefined,
+        virtualLink: hasVirtualSpace ? virtualLink.trim() || undefined : undefined,
         strategicPriorityIds,
         requestedBudget: parsedBudget,
         collaboratorDepartmentIds,
@@ -475,6 +479,23 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
                       onChange={(e) => setExternalLocation(e.target.value)}
                       placeholder="Ej. Parque Zonal, Campo Deportivo, Casa de familia..."
                       required
+                      className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                    />
+                  </div>
+                </label>
+              )}
+              {hasVirtualSpace && (
+                <label className="flex flex-col gap-gutter-xs mt-1">
+                  <span className="font-label text-label-md text-light-on-surface-variant">
+                    Enlace de la reunión virtual (opcional)
+                  </span>
+                  <div className="relative flex items-center">
+                    <Icon name="videocam" className="text-light-outline text-[20px] absolute left-3 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={virtualLink}
+                      onChange={(e) => setVirtualLink(e.target.value)}
+                      placeholder="Ej. https://meet.google.com/... o enlace de Zoom / Teams"
                       className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
                     />
                   </div>
@@ -773,6 +794,23 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
                     onChange={(e) => setExternalLocation(e.target.value)}
                     placeholder="Ej. Parque Zonal, Campo Deportivo, Casa de familia..."
                     required
+                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                  />
+                </div>
+              </label>
+            )}
+            {hasVirtualSpace && (
+              <label className="flex flex-col gap-gutter-xs mt-1">
+                <span className="font-label text-label-md text-light-on-surface-variant">
+                  Enlace de la reunión virtual (opcional)
+                </span>
+                <div className="relative flex items-center">
+                  <Icon name="videocam" className="text-light-outline text-[20px] absolute left-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={virtualLink}
+                    onChange={(e) => setVirtualLink(e.target.value)}
+                    placeholder="Ej. https://meet.google.com/... o enlace de Zoom / Teams"
                     className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
                   />
                 </div>
