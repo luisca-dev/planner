@@ -29,7 +29,17 @@ const MayordomiaDesktopShell = lazy(() =>
 );
 
 function MiaAppShell() {
-  const { ready, currentUser, currentDepartment, activities, teamMembers, acquisitions } = useMia();
+  const {
+    ready,
+    currentUser,
+    currentDepartment,
+    isElderAdvisor,
+    advisedDepartments,
+    setSelectedDepartmentId,
+    activities,
+    teamMembers,
+    acquisitions,
+  } = useMia();
   const [pendingUser, setPendingUser] = useState<UserDoc | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [isProposeOpen, setIsProposeOpen] = useState(false);
@@ -99,6 +109,33 @@ function MiaAppShell() {
         unreadCount={unreadNotifications.length}
         onOpenNotifications={() => setIsNotificationsOpen(true)}
       />
+      {isElderAdvisor && (
+        <div className="shrink-0 bg-light-surface-container-lowest border-b border-light-outline-variant px-page-margin py-2 flex flex-col gap-1.5">
+          <span className="font-label text-label-sm text-light-outline uppercase tracking-wide">
+            Consejería · Mis ministerios ({advisedDepartments.length})
+          </span>
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            {advisedDepartments.map((dept) => {
+              const active = dept._id === currentDepartment?._id;
+              return (
+                <button
+                  key={dept._id}
+                  type="button"
+                  onClick={() => setSelectedDepartmentId(dept._id)}
+                  aria-pressed={active}
+                  className={`px-3 py-1.5 rounded-full font-label text-label-sm border whitespace-nowrap shrink-0 transition-colors ${
+                    active
+                      ? 'bg-light-primary text-light-on-primary border-light-primary'
+                      : 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant hover:border-light-secondary'
+                  }`}
+                >
+                  {dept.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
         {activeTab === 'home' && (
           <HomeView
@@ -154,7 +191,7 @@ function MiaAppShell() {
     );
   } else if (!currentUser.profileCompleted) {
     content = <CompleteProfile />;
-  } else if (isProposeOpen || editingActivity) {
+  } else if (!isElderAdvisor && (isProposeOpen || editingActivity)) {
     content = (
       <ProposeActivityView
         activityToEdit={editingActivity}

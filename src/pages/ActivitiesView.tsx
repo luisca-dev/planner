@@ -41,7 +41,7 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
   focusActivityId,
   focusNonce,
 }) => {
-  const { currentDepartment, activities, strategicPriorities, cancelActivity } = useMia();
+  const { currentDepartment, isElderAdvisor, activities, strategicPriorities, cancelActivity } = useMia();
   const [filter, setFilter] = useState<FilterKey>('Todas');
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
   const highlightedId = useFocusHighlight(
@@ -87,11 +87,15 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
             `Disponible: ${formatCurrency(remaining)} de ${formatCurrency(currentDepartment.maxBudget)}`
           )
         }
-        action={{
-          label: UI_LABELS.propose,
-          icon: 'add',
-          onClick: onOpenPropose,
-        }}
+        action={
+          isElderAdvisor
+            ? undefined
+            : {
+                label: UI_LABELS.propose,
+                icon: 'add',
+                onClick: onOpenPropose,
+              }
+        }
       />
 
       <FilterTabs
@@ -120,7 +124,8 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
                 : [];
             const actPriorities = strategicPriorities.filter((p) => prioIds.includes(p.id));
             const isApproved = isActivityApproved(act.status);
-            const canEditOrCancel = act.status === 'Propuesta' || act.status === 'Observada';
+            const canEditOrCancel =
+              !isElderAdvisor && (act.status === 'Propuesta' || act.status === 'Observada');
             return (
               <article
                 id={`activity-card-${act._id}`}

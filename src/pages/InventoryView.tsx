@@ -45,6 +45,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 }) => {
   const {
     currentDepartment,
+    isElderAdvisor,
     acquisitions,
     proposeAcquisition,
     updateAcquisition,
@@ -161,11 +162,15 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             ? 'Adquisiciones de materiales, equipos y muebles'
             : `Adquisiciones: ${activeAcquisitions.length} · Total est. ${formatCurrency(totalEstimated)}`
         }
-        action={{
-          label: UI_LABELS.propose,
-          icon: 'add',
-          onClick: openCreateModal,
-        }}
+        action={
+          isElderAdvisor
+            ? undefined
+            : {
+                label: UI_LABELS.propose,
+                icon: 'add',
+                onClick: openCreateModal,
+              }
+        }
       />
 
       <FilterTabs
@@ -194,7 +199,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           visible.map((acq) => {
             const badge = ACQUISITION_STATUS_META[acq.status];
             const isApproved = isAcquisitionApproved(acq.status);
-            const canEditOrCancel = acq.status === 'Propuesta' || acq.status === 'Observada';
+            const canEditOrCancel =
+              !isElderAdvisor && (acq.status === 'Propuesta' || acq.status === 'Observada');
 
             return (
               <article

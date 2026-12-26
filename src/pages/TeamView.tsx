@@ -19,7 +19,14 @@ interface TeamViewProps {
 }
 
 export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce }) => {
-  const { currentDepartment, teamMembers, teamRoles, proposeTeamMember, updateTeamMember } = useMia();
+  const {
+    currentDepartment,
+    isElderAdvisor,
+    teamMembers,
+    teamRoles,
+    proposeTeamMember,
+    updateTeamMember,
+  } = useMia();
   const [filter, setFilter] = useState<TeamFilter>('Todos');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<TeamMemberDoc | null>(null);
@@ -121,11 +128,15 @@ export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce })
             <Icon name="schedule" className="text-[15px] text-warning" />
           </span>
         }
-        action={{
-          label: UI_LABELS.propose,
-          icon: 'person_add',
-          onClick: openCreateModal,
-        }}
+        action={
+          isElderAdvisor
+            ? undefined
+            : {
+                label: UI_LABELS.propose,
+                icon: 'person_add',
+                onClick: openCreateModal,
+              }
+        }
       />
 
       <FilterTabs
@@ -161,7 +172,7 @@ export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce })
                   ? { cls: 'bg-light-error-container text-light-on-error-container', icon: 'cancel' }
                   : { cls: 'bg-warning-container text-on-warning-container', icon: 'schedule' };
 
-            const isEditable = isTeamMemberPending(member.status);
+            const isEditable = !isElderAdvisor && isTeamMemberPending(member.status);
 
             return (
               <article

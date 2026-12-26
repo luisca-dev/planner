@@ -7,6 +7,7 @@ import {
   formatConflictDatesSummary,
   formatCurrency,
   formatDateRange,
+  getAcquisitionCommittedCost,
   getActivityCommittedBudget,
   getConflictOverlapDates,
   getSharedConflictSpaces,
@@ -37,13 +38,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onDismissNotifications,
   onSelectNotification,
 }) => {
-  const { currentUser, currentDepartment, activities, teamMembers, spiritualReminders, strategicPriorities } = useMia();
+  const {
+    currentUser,
+    currentDepartment,
+    isElderAdvisor,
+    activities,
+    teamMembers,
+    acquisitions,
+    spiritualReminders,
+    strategicPriorities,
+  } = useMia();
 
   if (!currentUser || !currentDepartment) return null;
 
   const myActivities = activities.filter((a) => a.departmentId === currentDepartment._id);
   const activeActivities = myActivities.filter((a) => a.status !== 'Cancelada');
   const myTeam = teamMembers.filter((m) => m.departmentId === currentDepartment._id);
+  const myAcquisitions = acquisitions.filter(
+    (a) => a.departmentId === currentDepartment._id && a.status !== 'Cancelada'
+  );
+  const totalAcquisitionsCost = myAcquisitions.reduce(
+    (sum, a) => sum + getAcquisitionCommittedCost(a),
+    0
+  );
 
   const totalPending = activeActivities
     .filter((a) => !isActivityApproved(a.status))
@@ -75,14 +92,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
             Hola, {currentUser.fullName}
           </h1>
           <p className="font-body text-body-sm text-light-on-surface-variant">
-            {currentUser.ministerio
-              ? `${currentUser.cargo || 'Director'} · ${currentUser.ministerio} · Año ${currentDepartment.year}`
-              : `${currentUser.cargo || currentDepartment.name} · Año ${currentDepartment.year}`}
+            {isElderAdvisor
+              ? `Anciano consejero · ${currentDepartment.name} · Año ${currentDepartment.year}`
+              : currentUser.ministerio
+                ? `${currentUser.cargo || 'Director'} · ${currentUser.ministerio} · Año ${currentDepartment.year}`
+                : `${currentUser.cargo || currentDepartment.name} · Año ${currentDepartment.year}`}
           </p>
         </div>
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-sm shrink-0">
-          <span className="w-1.5 h-1.5 rounded-full bg-success" />
-          Activo
+        <span
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-label text-label-sm shrink-0 ${
+            isElderAdvisor
+              ? 'bg-light-secondary-container text-light-on-secondary-container'
+              : 'bg-success-container text-on-success-container'
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              isElderAdvisor ? 'bg-light-secondary' : 'bg-success'
+            }`}
+          />
+          {isElderAdvisor ? 'Consejería' : 'Activo'}
         </span>
       </section>
 
@@ -297,18 +326,42 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
       </section>
 
+      {/* Plan de adquisiciones */}
+      <button
+        type="button"
+        onClick={() => onNavigateTab('inventory')}
+        className="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md text-left flex items-center justify-between gap-gutter-sm hover:border-light-secondary transition-colors"
+      >
+        <div className="flex items-center gap-gutter-sm min-w-0">
+          <div className="w-10 h-10 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
+            <Icon name="inventory_2" className="text-[20px]" />
+          </div>
+          <div className="min-w-0">
+            <p className="font-label text-label-md text-light-on-surface">Plan de adquisiciones</p>
+            <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums truncate">
+              {myAcquisitions.length === 0
+                ? 'Sin adquisiciones propuestas'
+                : `${myAcquisitions.length} ${myAcquisitions.length === 1 ? 'solicitud' : 'solicitudes'} · Est. ${formatCurrency(totalAcquisitionsCost)}`}
+            </p>
+          </div>
+        </div>
+        <Icon name="chevron_right" className="text-[20px] text-light-outline shrink-0" />
+      </button>
+
       {/* Próximas actividades */}
       <section className="flex flex-col gap-gutter-sm">
         <div className="flex items-center justify-between">
           <h2 className="font-headline text-title-lg text-light-on-surface">Próximas actividades</h2>
-          <button
-            type="button"
-            onClick={onOpenPropose}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md"
-          >
-            <Icon name="add" className="text-[18px]" />
-            <span>{UI_LABELS.propose}</span>
-          </button>
+          {!isElderAdvisor && (
+            <button
+              type="button"
+              onClick={onOpenPropose}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md"
+            >
+              <Icon name="add" className="text-[18px]" />
+              <span>{UI_LABELS.propose}</span>
+            </button>
+          )}
         </div>
 
         {activeActivities.length === 0 ? (
