@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import JSZip from 'jszip';
 import LZString from 'lz-string';
 import { useMia } from '../context/MiaContext';
 import {
@@ -74,6 +73,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const handleExport = async () => {
     if (!db) return;
     try {
+      const { default: JSZip } = await import('jszip');
       const zip = new JSZip();
       const allDocs = await db.allDocs({ include_docs: true });
       const docs = allDocs.rows
@@ -101,6 +101,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     if (!file || !db) return;
     setImporting(true);
     try {
+      const { default: JSZip } = await import('jszip');
       const zip = await JSZip.loadAsync(file);
       const entry = zip.file('mia_docs.json');
       if (!entry) {

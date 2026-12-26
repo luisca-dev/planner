@@ -1,4 +1,11 @@
-import type { ActivityDoc, ActivityRecurrence } from '../types/mia';
+import type {
+  AcquisitionDoc,
+  AcquisitionStatus,
+  ActivityDoc,
+  ActivityRecurrence,
+  ActivityStatus,
+  TeamMemberStatus,
+} from '../types/mia';
 import { EXTERNAL_SPACE } from '../constants/db';
 import { CURRENCY_SYMBOL, DNI_LENGTH } from '../constants/app';
 import { expandActivityOccurrences } from './recurrence';
@@ -257,6 +264,45 @@ export function getInitials(fullName: string): string {
   if (parts.length === 0) return 'MI';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+/**
+ * Strips diacritics, trims whitespace, and lowercases a display name for comparison.
+ */
+export function normalizeName(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+}
+
+export function isActivityApproved(status: ActivityStatus): boolean {
+  return status === 'Aprobada' || status === 'Completada';
+}
+
+export function getActivityCommittedBudget(
+  act: Pick<ActivityDoc, 'status' | 'requestedBudget' | 'approvedBudget'>
+): number {
+  return isActivityApproved(act.status)
+    ? (act.approvedBudget ?? act.requestedBudget ?? 0)
+    : (act.requestedBudget || 0);
+}
+
+export function isAcquisitionApproved(status: AcquisitionStatus): boolean {
+  return status === 'Aprobada' || status === 'Comprada';
+}
+
+export function getAcquisitionCommittedCost(
+  acq: Pick<AcquisitionDoc, 'status' | 'estimatedCost' | 'approvedCost'>
+): number {
+  return isAcquisitionApproved(acq.status)
+    ? (acq.approvedCost ?? acq.estimatedCost ?? 0)
+    : (acq.estimatedCost || 0);
+}
+
+export function isTeamMemberPending(status: TeamMemberStatus): boolean {
+  return status === 'Propuesto' || status === 'En Junta';
 }
 
 /**

@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { MiaProvider, useMia } from './context/MiaContext';
+import { ToastProvider } from './context/ToastContext';
 import { APP_BRAND } from './constants/app';
 import type { ActivityDoc, UserDoc } from './types/mia';
 import {
@@ -21,10 +22,24 @@ import { ProposeActivityView } from './pages/ProposeActivityView';
 import { TeamView } from './pages/TeamView';
 import { InventoryView } from './pages/InventoryView';
 import { SettingsModal } from './pages/SettingsModal';
-import { MayordomiaDesktopShell } from './pages/desktop/MayordomiaDesktopShell';
+const MayordomiaDesktopShell = lazy(() =>
+  import('./pages/desktop/MayordomiaDesktopShell').then((m) => ({
+    default: m.MayordomiaDesktopShell,
+  }))
+);
 
 function MiaAppShell() {
-  const { ready, currentUser, currentDepartment, activities, teamMembers, acquisitions } = useMia();
+  const {
+    ready,
+    currentUser,
+    currentDepartment,
+    isElderAdvisor,
+    advisedDepartments,
+    setSelectedDepartmentId,
+    activities,
+    teamMembers,
+    acquisitions,
+  } = useMia();
   const [pendingUser, setPendingUser] = useState<UserDoc | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [isProposeOpen, setIsProposeOpen] = useState(false);
@@ -87,6 +102,82 @@ function MiaAppShell() {
     );
   }
 
+  const renderMobileShell = (wrapperClassName: string) => (
+    <div className={wrapperClassName}>
+      <AppHeader
+        onOpenSettings={() => setIsSettingsOpen(true)}
+        unreadCount={unreadNotifications.length}
+        onOpenNotifications={() => setIsNotificationsOpen(true)}
+      />
+      {isElderAdvisor && (
+        <div className="shrink-0 bg-light-surface-container-lowest border-b border-light-outline-variant px-page-margin py-2 flex flex-col gap-1.5">
+          <span className="font-label text-label-sm text-light-outline uppercase tracking-wide">
+            Consejería · Mis ministerios ({advisedDepartments.length})
+          </span>
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            {advisedDepartments.map((dept) => {
+              const active = dept._id === currentDepartment?._id;
+              return (
+                <button
+                  key={dept._id}
+                  type="button"
+                  onClick={() => setSelectedDepartmentId(dept._id)}
+                  aria-pressed={active}
+                  className={`px-3 py-1.5 rounded-full font-label text-label-sm border whitespace-nowrap shrink-0 transition-colors ${
+                    active
+                      ? 'bg-light-primary text-light-on-primary border-light-primary'
+                      : 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant hover:border-light-secondary'
+                  }`}
+                >
+                  {dept.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
+        {activeTab === 'home' && (
+          <HomeView
+            onNavigateTab={setActiveTab}
+            onOpenPropose={() => {
+              setEditingActivity(null);
+              setIsProposeOpen(true);
+            }}
+            unreadNotifications={unreadNotifications}
+            onOpenNotifications={() => setIsNotificationsOpen(true)}
+            onDismissNotifications={markAllNotificationsRead}
+            onSelectNotification={handleSelectNotification}
+          />
+        )}
+        {activeTab === 'team' && (
+          <TeamView
+            focusMemberId={focusTarget?.tab === 'team' ? focusTarget.id : null}
+            focusNonce={focusTarget?.nonce}
+          />
+        )}
+        {activeTab === 'inventory' && (
+          <InventoryView
+            focusAcquisitionId={focusTarget?.tab === 'inventory' ? focusTarget.id : null}
+            focusNonce={focusTarget?.nonce}
+          />
+        )}
+        {activeTab === 'activities' && (
+          <ActivitiesView
+            onOpenPropose={() => {
+              setEditingActivity(null);
+              setIsProposeOpen(true);
+            }}
+            onEditActivity={(act) => setEditingActivity(act)}
+            focusActivityId={focusTarget?.tab === 'activities' ? focusTarget.id : null}
+            focusNonce={focusTarget?.nonce}
+          />
+        )}
+      </main>
+      <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
+    </div>
+  );
+
   let content: React.ReactNode;
 
   if (!currentUser) {
@@ -100,7 +191,7 @@ function MiaAppShell() {
     );
   } else if (!currentUser.profileCompleted) {
     content = <CompleteProfile />;
-  } else if (isProposeOpen || editingActivity) {
+  } else if (!isElderAdvisor && (isProposeOpen || editingActivity)) {
     content = (
       <ProposeActivityView
         activityToEdit={editingActivity}
@@ -114,104 +205,24 @@ function MiaAppShell() {
     content = (
       <>
         <div className="hidden lg:flex h-[100dvh] w-full">
-          <MayordomiaDesktopShell onOpenSettings={() => setIsSettingsOpen(true)} />
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center bg-light-surface text-light-on-surface-variant font-body text-body-md">
+                Cargando panel...
+              </div>
+            }
+          >
+            <MayordomiaDesktopShell onOpenSettings={() => setIsSettingsOpen(true)} />
+          </Suspense>
         </div>
-        <div className="lg:hidden h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden relative">
-          <AppHeader
-            onOpenSettings={() => setIsSettingsOpen(true)}
-            unreadCount={unreadNotifications.length}
-            onOpenNotifications={() => setIsNotificationsOpen(true)}
-          />
-          <main className="flex-1 overflow-y-auto overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
-            {activeTab === 'home' && (
-              <HomeView
-                onNavigateTab={setActiveTab}
-                onOpenPropose={() => {
-                  setEditingActivity(null);
-                  setIsProposeOpen(true);
-                }}
-                unreadNotifications={unreadNotifications}
-                onOpenNotifications={() => setIsNotificationsOpen(true)}
-                onDismissNotifications={markAllNotificationsRead}
-                onSelectNotification={handleSelectNotification}
-              />
-            )}
-            {activeTab === 'team' && (
-              <TeamView
-                focusMemberId={focusTarget?.tab === 'team' ? focusTarget.id : null}
-                focusNonce={focusTarget?.nonce}
-              />
-            )}
-            {activeTab === 'inventory' && (
-              <InventoryView
-                focusAcquisitionId={focusTarget?.tab === 'inventory' ? focusTarget.id : null}
-                focusNonce={focusTarget?.nonce}
-              />
-            )}
-            {activeTab === 'activities' && (
-              <ActivitiesView
-                onOpenPropose={() => {
-                  setEditingActivity(null);
-                  setIsProposeOpen(true);
-                }}
-                onEditActivity={(act) => setEditingActivity(act)}
-                focusActivityId={focusTarget?.tab === 'activities' ? focusTarget.id : null}
-                focusNonce={focusTarget?.nonce}
-              />
-            )}
-          </main>
-          <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
-        </div>
+        {renderMobileShell(
+          'lg:hidden h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden relative'
+        )}
       </>
     );
   } else {
-    content = (
-      <div className="h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden relative">
-        <AppHeader
-          onOpenSettings={() => setIsSettingsOpen(true)}
-          unreadCount={unreadNotifications.length}
-          onOpenNotifications={() => setIsNotificationsOpen(true)}
-        />
-        <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
-          {activeTab === 'home' && (
-            <HomeView
-              onNavigateTab={setActiveTab}
-              onOpenPropose={() => {
-                setEditingActivity(null);
-                setIsProposeOpen(true);
-              }}
-              unreadNotifications={unreadNotifications}
-              onOpenNotifications={() => setIsNotificationsOpen(true)}
-              onDismissNotifications={markAllNotificationsRead}
-              onSelectNotification={handleSelectNotification}
-            />
-          )}
-          {activeTab === 'team' && (
-            <TeamView
-              focusMemberId={focusTarget?.tab === 'team' ? focusTarget.id : null}
-              focusNonce={focusTarget?.nonce}
-            />
-          )}
-          {activeTab === 'inventory' && (
-              <InventoryView
-                focusAcquisitionId={focusTarget?.tab === 'inventory' ? focusTarget.id : null}
-                focusNonce={focusTarget?.nonce}
-              />
-            )}
-          {activeTab === 'activities' && (
-            <ActivitiesView
-              onOpenPropose={() => {
-                setEditingActivity(null);
-                setIsProposeOpen(true);
-              }}
-              onEditActivity={(act) => setEditingActivity(act)}
-              focusActivityId={focusTarget?.tab === 'activities' ? focusTarget.id : null}
-              focusNonce={focusTarget?.nonce}
-            />
-          )}
-        </main>
-        <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
-      </div>
+    content = renderMobileShell(
+      'h-[100dvh] w-full sm:max-w-md sm:mx-auto bg-light-surface flex flex-col overflow-hidden relative'
     );
   }
 
@@ -234,8 +245,10 @@ function MiaAppShell() {
 
 export default function App() {
   return (
-    <MiaProvider>
-      <MiaAppShell />
-    </MiaProvider>
+    <ToastProvider>
+      <MiaProvider>
+        <MiaAppShell />
+      </MiaProvider>
+    </ToastProvider>
   );
 }

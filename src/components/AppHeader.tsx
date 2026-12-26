@@ -16,7 +16,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   unreadCount = 0,
   onOpenNotifications,
 }) => {
-  const { currentUser, currentDepartment, syncStatus, logout } = useMia();
+  const { currentUser, currentDepartment, isElderAdvisor, syncStatus, logout } = useMia();
   const canOpenSettings = currentUser?.role === 'mayordomia';
 
   return (
@@ -28,7 +28,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             {APP_BRAND.shortName}
           </span>
           <span className="font-label text-label-sm text-light-on-primary-container truncate">
-            {currentUser?.ministerio || currentUser?.cargo || currentDepartment?.name || ''}
+            {isElderAdvisor && currentDepartment
+              ? `Anciano · ${currentDepartment.name}`
+              : currentUser?.ministerio || currentUser?.cargo || currentDepartment?.name || ''}
           </span>
         </div>
       </div>

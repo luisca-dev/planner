@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useMia } from '../context/MiaContext';
+import { useFocusHighlight } from '../hooks/useFocusHighlight';
 import {
   ACQUISITION_CATEGORIES,
   ACQUISITION_PRIORITIES,
@@ -13,7 +14,11 @@ import type {
   AcquisitionPriority,
   AcquisitionStatus,
 } from '../types/mia';
-import { formatCurrency } from '../utils/conflicts';
+import {
+  formatCurrency,
+  getAcquisitionCommittedCost,
+  isAcquisitionApproved,
+} from '../utils/conflicts';
 import { Icon } from '../components/Icon';
 import { SectionHeader } from '../components/SectionHeader';
 import { FilterTabs } from '../components/FilterTabs';
@@ -40,6 +45,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 }) => {
   const {
     currentDepartment,
+    isElderAdvisor,
     acquisitions,
     proposeAcquisition,
     updateAcquisition,
@@ -50,7 +56,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingAcq, setEditingAcq] = useState<AcquisitionDoc | null>(null);
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
-  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const highlightedId = useFocusHighlight(
+    focusAcquisitionId,
+    focusNonce,
+    'acquisition-card',
+    () => setFilter('Todas')
+  );
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState<AcquisitionCategory>('Materiales');
@@ -61,33 +72,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [justification, setJustification] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!focusAcquisitionId) return;
-    setFilter('Todas');
-    setHighlightedId(focusAcquisitionId);
-    const scrollTimer = window.setTimeout(() => {
-      const el = document.getElementById(`acquisition-card-${focusAcquisitionId}`);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 60);
-    const clearTimer = window.setTimeout(() => {
-      setHighlightedId((prev) => (prev === focusAcquisitionId ? null : prev));
-    }, 2800);
-    return () => {
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(clearTimer);
-    };
-  }, [focusAcquisitionId, focusNonce]);
-
   if (!currentDepartment) return null;
 
   const myAcquisitions = acquisitions.filter((a) => a.departmentId === currentDepartment._id);
   const activeAcquisitions = myAcquisitions.filter((a) => a.status !== 'Cancelada');
   const totalEstimated = activeAcquisitions.reduce(
-    (sum, a) =>
-      sum +
-      (a.status === 'Aprobada' || a.status === 'Comprada'
-        ? (a.approvedCost ?? a.estimatedCost ?? 0)
-        : (a.estimatedCost || 0)),
+    (sum, a) => sum + getAcquisitionCommittedCost(a),
     0
   );
 
@@ -172,11 +162,15 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             ? 'Adquisiciones de materiales, equipos y muebles'
             : `Adquisiciones: ${activeAcquisitions.length} · Total est. ${formatCurrency(totalEstimated)}`
         }
-        action={{
-          label: UI_LABELS.propose,
-          icon: 'add',
-          onClick: openCreateModal,
-        }}
+        action={
+          isElderAdvisor
+            ? undefined
+            : {
+                label: UI_LABELS.propose,
+                icon: 'add',
+                onClick: openCreateModal,
+              }
+        }
       />
 
       <FilterTabs
@@ -204,8 +198,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         ) : (
           visible.map((acq) => {
             const badge = ACQUISITION_STATUS_META[acq.status];
-            const isApproved = acq.status === 'Aprobada' || acq.status === 'Comprada';
-            const canEditOrCancel = acq.status === 'Propuesta' || acq.status === 'Observada';
+            const isApproved = isAcquisitionApproved(acq.status);
+            const canEditOrCancel =
+              !isElderAdvisor && (acq.status === 'Propuesta' || acq.status === 'Observada');
 
             return (
               <article

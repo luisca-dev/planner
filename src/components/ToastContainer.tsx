@@ -1,9 +1,9 @@
 import React from 'react';
-import { useMia } from '../context/MiaContext';
+import { useToasts } from '../context/ToastContext';
 import { Icon } from './Icon';
 
 export const ToastContainer: React.FC = () => {
-  const { toasts } = useMia();
+  const toasts = useToasts();
 
   if (toasts.length === 0) return null;
 
