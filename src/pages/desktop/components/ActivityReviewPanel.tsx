@@ -40,6 +40,9 @@ interface ActivityReviewPanelProps {
   activities: ActivityDoc[];
   deptById: Map<string, DepartmentDoc>;
   strategicPriorities: StrategicPriority[];
+  viewMonthStart?: string;
+  viewMonthEnd?: string;
+  viewMonthLabel?: string;
   onReview: (activityId: string, input: ActivityReviewInput) => Promise<void>;
   onSelectActivity?: (activityId: string) => void;
   onClose: () => void;
@@ -50,6 +53,9 @@ export const ActivityReviewPanel: React.FC<ActivityReviewPanelProps> = ({
   activities,
   deptById,
   strategicPriorities,
+  viewMonthStart,
+  viewMonthEnd,
+  viewMonthLabel,
   onReview,
   onSelectActivity,
   onClose,
@@ -58,10 +64,15 @@ export const ActivityReviewPanel: React.FC<ActivityReviewPanelProps> = ({
   const [approvedEndDate, setApprovedEndDate] = useState('');
   const [approvedBudgetInput, setApprovedBudgetInput] = useState('');
   const [approvalVote, setApprovalVote] = useState('');
+  const [showOtherMonthConflicts, setShowOtherMonthConflicts] = useState(false);
   const [voteError, setVoteError] = useState(false);
   const [mayordomiaNote, setMayordomiaNote] = useState('');
   const [saving, setSaving] = useState(false);
   const loadedActivityIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setShowOtherMonthConflicts(false);
+  }, [activity._id, viewMonthStart]);
 
   useEffect(() => {
     if (loadedActivityIdRef.current === activity._id) {
@@ -373,56 +384,156 @@ export const ActivityReviewPanel: React.FC<ActivityReviewPanelProps> = ({
             </div>
           </div>
         );
-      })() : liveConflicts.length > 0 ? (
-        <div className="rounded-lg border border-light-error/40 bg-light-error-container p-3.5 flex flex-col gap-2">
-          <div className="flex items-center gap-2 text-light-on-error-container">
-            <Icon name="warning" className="text-[20px] shrink-0" />
-            <h4 className="font-title text-title-md">
-              {liveConflicts.length} conflicto(s) de fecha, hora y ambiente
-            </h4>
-          </div>
-          <ul className="flex flex-col gap-1.5">
-            {liveConflicts.map((c) => {
-              const shared = getSharedConflictSpaces(activity, c);
-              const overlapDates = getConflictOverlapDates(
-                {
-                  ...activity,
-                  status: 'Aprobada' as const,
-                  approvedDate: approvedDate || activity.requestedDate,
-                  approvedEndDate:
-                    approvedEndDate && approvedEndDate > (approvedDate || activity.requestedDate)
-                      ? approvedEndDate
-                      : undefined,
-                },
-                c
-              );
-              const datesLabel =
-                isRecurringActivity(activity.recurrence) || isRecurringActivity(c.recurrence)
-                  ? overlapDates.length > 0
-                    ? `Cruces: ${formatConflictDatesSummary(overlapDates)}`
-                    : ''
-                  : formatDateRange(
-                      c.approvedDate || c.requestedDate,
-                      c.approvedEndDate || c.requestedEndDate
-                    );
-              return (
-                <li
-                  key={c._id}
-                  className="bg-blanco-puro/80 rounded-md p-2 text-body-sm text-light-on-surface border border-light-error/20"
+      })() : liveConflicts.length > 0 ? (() => {
+        const hasViewWindow = Boolean(viewMonthStart && viewMonthEnd);
+        const conflictEntries = liveConflicts.map((c) => {
+          const shared = getSharedConflictSpaces(activity, c);
+          const overlapDates = getConflictOverlapDates(
+            {
+              ...activity,
+              status: 'Aprobada' as const,
+              approvedDate: approvedDate || activity.requestedDate,
+              approvedEndDate:
+                approvedEndDate && approvedEndDate > (approvedDate || activity.requestedDate)
+                  ? approvedEndDate
+                  : undefined,
+            },
+            c
+          );
+          const inViewMonthDates = hasViewWindow
+            ? overlapDates.filter((d) => d >= viewMonthStart! && d <= viewMonthEnd!)
+            : overlapDates;
+          const otherMonthDates = hasViewWindow
+            ? overlapDates.filter((d) => d < viewMonthStart! || d > viewMonthEnd!)
+            : [];
+          return { c, shared, overlapDates, inViewMonthDates, otherMonthDates };
+        });
+
+        const currentMonthConflicts = hasViewWindow
+          ? conflictEntries.filter((e) => e.inViewMonthDates.length > 0)
+          : conflictEntries;
+        const otherMonthConflicts = hasViewWindow
+          ? conflictEntries.filter((e) => e.inViewMonthDates.length === 0)
+          : [];
+
+        const renderConflictItem = (
+          entry: (typeof conflictEntries)[number],
+          datesToShow: string[],
+          borderClass: string
+        ) => {
+          const { c, shared } = entry;
+          const datesLabel =
+            isRecurringActivity(activity.recurrence) || isRecurringActivity(c.recurrence)
+              ? datesToShow.length > 0
+                ? `Cruces: ${formatConflictDatesSummary(datesToShow)}`
+                : ''
+              : formatDateRange(
+                  c.approvedDate || c.requestedDate,
+                  c.approvedEndDate || c.requestedEndDate
+                );
+          return (
+            <li
+              key={c._id}
+              className={`bg-blanco-puro/80 rounded-md p-2 text-body-sm text-light-on-surface border ${borderClass}`}
+            >
+              <p className="font-label text-label-md">
+                {c.departmentName} — {c.title}
+              </p>
+              <p className="font-mono text-mono-sm text-light-on-surface-variant">
+                {shared.join(', ')}
+                {datesLabel ? ` · ${datesLabel}` : ''} · {c.timeSlot} ({c.status})
+              </p>
+            </li>
+          );
+        };
+
+        if (currentMonthConflicts.length === 0 && otherMonthConflicts.length > 0) {
+          return (
+            <div className="rounded-lg border border-warning/40 bg-warning-container/60 p-3.5 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2 text-on-warning-container">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Icon name="check_circle" className="text-[19px] shrink-0" />
+                  <h4 className="font-title text-title-md truncate">
+                    Sin conflictos en {viewMonthLabel || 'este mes'}
+                  </h4>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowOtherMonthConflicts((v) => !v)}
+                aria-expanded={showOtherMonthConflicts}
+                className="inline-flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-blanco-puro/70 hover:bg-blanco-puro text-on-warning-container font-label text-label-sm border border-warning/30 transition-colors"
+              >
+                <span>
+                  {showOtherMonthConflicts
+                    ? 'Ocultar conflictos de otros meses'
+                    : `Ver ${otherMonthConflicts.length} conflicto(s) en otros meses`}
+                </span>
+                <Icon
+                  name={showOtherMonthConflicts ? 'expand_less' : 'expand_more'}
+                  className="text-[18px] shrink-0"
+                />
+              </button>
+              {showOtherMonthConflicts && (
+                <ul className="flex flex-col gap-1.5">
+                  {otherMonthConflicts.map((entry) =>
+                    renderConflictItem(entry, entry.otherMonthDates, 'border-warning/25')
+                  )}
+                </ul>
+              )}
+            </div>
+          );
+        }
+
+        return (
+          <div className="rounded-lg border border-light-error/40 bg-light-error-container p-3.5 flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-light-on-error-container">
+              <Icon name="warning" className="text-[20px] shrink-0" />
+              <h4 className="font-title text-title-md">
+                {viewMonthLabel
+                  ? `${currentMonthConflicts.length} conflicto(s) en ${viewMonthLabel}`
+                  : `${currentMonthConflicts.length} conflicto(s) de fecha, hora y ambiente`}
+              </h4>
+            </div>
+            <ul className="flex flex-col gap-1.5">
+              {currentMonthConflicts.map((entry) =>
+                renderConflictItem(
+                  entry,
+                  hasViewWindow ? entry.inViewMonthDates : entry.overlapDates,
+                  'border-light-error/20'
+                )
+              )}
+            </ul>
+            {otherMonthConflicts.length > 0 && (
+              <div className="flex flex-col gap-1.5 pt-1 border-t border-light-error/20">
+                <button
+                  type="button"
+                  onClick={() => setShowOtherMonthConflicts((v) => !v)}
+                  aria-expanded={showOtherMonthConflicts}
+                  className="inline-flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-blanco-puro/60 hover:bg-blanco-puro/90 text-light-on-error-container font-label text-label-sm border border-light-error/20 transition-colors"
                 >
-                  <p className="font-label text-label-md">
-                    {c.departmentName} — {c.title}
-                  </p>
-                  <p className="font-mono text-mono-sm text-light-on-surface-variant">
-                    {shared.join(', ')}
-                    {datesLabel ? ` · ${datesLabel}` : ''} · {c.timeSlot} ({c.status})
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ) : (
+                  <span>
+                    {showOtherMonthConflicts
+                      ? 'Ocultar conflictos de otros meses'
+                      : `Ver ${otherMonthConflicts.length} conflicto(s) en otros meses`}
+                  </span>
+                  <Icon
+                    name={showOtherMonthConflicts ? 'expand_less' : 'expand_more'}
+                    className="text-[18px] shrink-0"
+                  />
+                </button>
+                {showOtherMonthConflicts && (
+                  <ul className="flex flex-col gap-1.5">
+                    {otherMonthConflicts.map((entry) =>
+                      renderConflictItem(entry, entry.otherMonthDates, 'border-light-error/20')
+                    )}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })() : (
         <div className="rounded-lg border border-success/30 bg-success-container/60 p-3 flex items-center gap-2.5 text-on-success-container">
           <Icon name="check_circle" className="text-[18px] shrink-0" />
           <span className="font-label text-label-md">

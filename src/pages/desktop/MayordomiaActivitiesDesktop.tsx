@@ -3,7 +3,11 @@ import { useMia } from '../../context/MiaContext';
 import { ACTIVITY_STATUSES } from '../../constants/db';
 import { PLANNING_YEAR } from '../../constants/app';
 import type { ActivityDoc, ActivityStatus } from '../../types/mia';
-import { findActivityConflicts, getEffectiveDate } from '../../utils/conflicts';
+import {
+  findActivityConflicts,
+  getConflictOverlapDates,
+  getEffectiveDate,
+} from '../../utils/conflicts';
 import { expandActivityOccurrences, isRecurringActivity } from '../../utils/recurrence';
 import { Icon } from '../../components/Icon';
 import { DepartmentSidebar, type DepartmentStat } from './components/DepartmentSidebar';
@@ -138,6 +142,11 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
 
   const deptById = useMemo(() => new Map(departments.map((d) => [d._id, d])), [departments]);
 
+  const firstWeekday = new Date(viewYear, viewMonth, 1).getDay(); // 0=Dom .. 6=Sáb
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const monthStart = toIsoDate(viewYear, viewMonth, 1);
+  const monthEnd = toIsoDate(viewYear, viewMonth, daysInMonth);
+
   const activityFlags = useMemo(() => {
     const flags = new Map<string, { hasConflict: boolean; overBudget: boolean }>();
     for (const act of activities) {
@@ -146,7 +155,11 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
       const relevantConflicts = isApprovedOrDone
         ? rawConflicts.filter((c) => c.status === 'Aprobada' || c.status === 'Completada')
         : rawConflicts;
-      const hasConflict = relevantConflicts.length > 0;
+      const hasConflict = relevantConflicts.some((other) =>
+        getConflictOverlapDates(act, other).some(
+          (overlapDate) => overlapDate >= monthStart && overlapDate <= monthEnd
+        )
+      );
 
       const dept = deptById.get(act.departmentId);
       const maxBudget = dept?.maxBudget ?? 0;
@@ -157,7 +170,7 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
       flags.set(act._id, { hasConflict, overBudget });
     }
     return flags;
-  }, [activities, deptById, deptApprovedBaseMap]);
+  }, [activities, deptById, deptApprovedBaseMap, monthStart, monthEnd]);
 
   const scopedActivities = useMemo(() => {
     return activities.filter((act) => {
@@ -192,8 +205,6 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
     });
   }, [scopedActivities, selectedStatuses, onlyConflicts, activityFlags]);
 
-  const firstWeekday = new Date(viewYear, viewMonth, 1).getDay(); // 0=Dom .. 6=Sáb
-  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const totalCells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
 
   const calendarCells = useMemo(() => {
@@ -717,6 +728,9 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
           activities={activities}
           deptById={deptById}
           strategicPriorities={strategicPriorities}
+          viewMonthStart={monthStart}
+          viewMonthEnd={monthEnd}
+          viewMonthLabel={`${MONTH_NAMES[viewMonth]} ${viewYear}`}
           onReview={reviewActivity}
           onSelectActivity={setSelectedId}
           onClose={() => setSelectedId(null)}
