@@ -110,19 +110,34 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
     });
   };
 
-  const durationDays = countInclusiveDays(requestedDate, requestedEndDate);
+  const handleRecurrenceChange = (next: ActivityRecurrence | undefined) => {
+    if (next && next.frequency !== 'none') {
+      const normalizedNext =
+        !next.untilDate && requestedEndDate > requestedDate
+          ? { ...next, untilDate: requestedEndDate }
+          : next;
+      setRequestedEndDate(requestedDate);
+      setRecurrence(normalizedNext);
+      return;
+    }
+    setRecurrence(next);
+  };
+
   const timeSlot = formatTimeRange(startTime, endTime, allDay);
   const invalidTimeRange = !allDay && (!startTime || !endTime || endTime <= startTime);
   const normalizedRecurrence =
     recurrence && recurrence.frequency !== 'none' ? recurrence : undefined;
+  const hasRecurrence = Boolean(normalizedRecurrence);
+  const effectiveEndDate = hasRecurrence ? requestedDate : requestedEndDate;
+  const durationDays = countInclusiveDays(requestedDate, effectiveEndDate);
   const generatedOccurrences = useMemo(() => {
     if (!normalizedRecurrence) return [];
     return expandActivityOccurrences({
       requestedDate,
-      requestedEndDate,
+      requestedEndDate: effectiveEndDate,
       recurrence: normalizedRecurrence,
     });
-  }, [normalizedRecurrence, requestedDate, requestedEndDate]);
+  }, [normalizedRecurrence, requestedDate, effectiveEndDate]);
   const isRecurring = isRecurringActivity(normalizedRecurrence);
   const invalidRecurrence = Boolean(
     normalizedRecurrence &&
@@ -151,7 +166,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
       _id: activityToEdit?._id,
       departmentId: currentDepartment?._id ?? '',
       requestedDate,
-      requestedEndDate,
+      requestedEndDate: effectiveEndDate,
       recurrence: normalizedRecurrence,
       timeSlot,
       startTime,
@@ -160,7 +175,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
       space: spaceLabel,
       spaces: selectedSpaces,
     }),
-    [activityToEdit?._id, currentDepartment?._id, requestedDate, requestedEndDate, normalizedRecurrence, timeSlot, startTime, endTime, allDay, spaceLabel, selectedSpaces]
+    [activityToEdit?._id, currentDepartment?._id, requestedDate, effectiveEndDate, normalizedRecurrence, timeSlot, startTime, endTime, allDay, spaceLabel, selectedSpaces]
   );
 
   const liveConflicts = useMemo(
@@ -189,7 +204,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
         title,
         description,
         requestedDate,
-        requestedEndDate,
+        requestedEndDate: hasRecurrence ? undefined : requestedEndDate,
         recurrence: normalizedRecurrence,
         timeSlot,
         startTime,
@@ -373,36 +388,40 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
                 </div>
               </div>
 
-              <div className="px-gutter-md py-2.5 flex items-center justify-between gap-2">
-                <span className="font-label text-label-md text-light-on-surface-variant w-12 shrink-0">
-                  Fin
-                </span>
-                <div className="flex-1 min-w-0 flex flex-wrap sm:flex-nowrap items-center justify-end gap-2">
-                  <div className="flex-1 min-w-[140px]">
-                    <DatePicker
-                      value={requestedEndDate}
-                      onChange={(d) => setRequestedEndDate(d < requestedDate ? requestedDate : d)}
-                      minDate={requestedDate}
-                      ariaLabel="Fecha fin"
-                    />
+              {!(hasRecurrence && allDay) && (
+                <div className="px-gutter-md py-2.5 flex items-center justify-between gap-2">
+                  <span className="font-label text-label-md text-light-on-surface-variant w-12 shrink-0">
+                    Fin
+                  </span>
+                  <div className="flex-1 min-w-0 flex flex-wrap sm:flex-nowrap items-center justify-end gap-2">
+                    {!hasRecurrence && (
+                      <div className="flex-1 min-w-[140px]">
+                        <DatePicker
+                          value={requestedEndDate}
+                          onChange={(d) => setRequestedEndDate(d < requestedDate ? requestedDate : d)}
+                          minDate={requestedDate}
+                          ariaLabel="Fecha fin"
+                        />
+                      </div>
+                    )}
+                    {!allDay && (
+                      <input
+                        type="time"
+                        value={endTime}
+                        onChange={(e) => setEndTime(e.target.value)}
+                        required={!allDay}
+                        aria-label="Hora fin"
+                        className="w-[116px] shrink-0 box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                      />
+                    )}
                   </div>
-                  {!allDay && (
-                    <input
-                      type="time"
-                      value={endTime}
-                      onChange={(e) => setEndTime(e.target.value)}
-                      required={!allDay}
-                      aria-label="Hora fin"
-                      className="w-[116px] shrink-0 box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-                    />
-                  )}
                 </div>
-              </div>
+              )}
             </div>
 
             {durationDays > 1 && (
               <p className="font-body text-body-sm text-light-secondary tabular-nums -mt-1">
-                Duración: {durationDays} días · {formatDateRange(requestedDate, requestedEndDate)}
+                Duración: {durationDays} días · {formatDateRange(requestedDate, effectiveEndDate)}
               </p>
             )}
 
@@ -419,8 +438,8 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
             <RecurrencePicker
               value={recurrence}
               startDate={requestedDate}
-              endDate={requestedEndDate}
-              onChange={setRecurrence}
+              endDate={effectiveEndDate}
+              onChange={handleRecurrenceChange}
             />
           </div>
 

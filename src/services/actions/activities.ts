@@ -40,17 +40,19 @@ function formatSpacesLabel(spacesList: string[], externalLocation?: string): str
 }
 
 function normalizeActivityInput(input: ActivityFormInput) {
+  const normalizedRecurrence =
+    input.recurrence && input.recurrence.frequency !== 'none'
+      ? input.recurrence
+      : undefined;
   const endDate =
-    input.requestedEndDate && input.requestedEndDate > input.requestedDate
+    !normalizedRecurrence &&
+    input.requestedEndDate &&
+    input.requestedEndDate > input.requestedDate
       ? input.requestedEndDate
       : undefined;
   const trimmedExternalLocation = input.spaces.includes(EXTERNAL_SPACE)
     ? input.externalLocation?.trim() || undefined
     : undefined;
-  const normalizedRecurrence =
-    input.recurrence && input.recurrence.frequency !== 'none'
-      ? input.recurrence
-      : undefined;
 
   return {
     title: input.title.trim(),
@@ -133,11 +135,13 @@ export async function reviewActivityDoc(
 ): Promise<{ doc: ActivityDoc; toastMessage: string }> {
   const existing = await db.get<ActivityDoc>(activityId);
   const isApprovedStatus = input.status === 'Aprobada' || input.status === 'Completada';
+  const isRecurring = Boolean(existing.recurrence && existing.recurrence.frequency !== 'none');
   const nextApprovedDate = isApprovedStatus
     ? (input.approvedDate ?? existing.approvedDate ?? existing.requestedDate)
     : undefined;
   const nextApprovedEndDate =
     isApprovedStatus &&
+    !isRecurring &&
     nextApprovedDate &&
     input.approvedEndDate &&
     input.approvedEndDate > nextApprovedDate
