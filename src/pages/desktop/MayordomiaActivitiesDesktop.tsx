@@ -8,6 +8,7 @@ import { expandActivityOccurrences, isRecurringActivity } from '../../utils/recu
 import { Icon } from '../../components/Icon';
 import { DepartmentSidebar, type DepartmentStat } from './components/DepartmentSidebar';
 import { ActivityReviewPanel } from './components/ActivityReviewPanel';
+import { RecurringActivitiesStrip } from './components/RecurringActivitiesStrip';
 
 const MONTH_NAMES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -24,6 +25,8 @@ const STATUS_PILL_DOT: Record<ActivityStatus, string> = {
   Observada: 'bg-warning',
   Cancelada: 'bg-light-error',
 };
+
+const DEFAULT_ACTIVE_STATUSES: ActivityStatus[] = ['Aprobada', 'Propuesta', 'Completada'];
 
 function toIsoDate(year: number, month: number, day: number): string {
   return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -58,8 +61,39 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
 
   const [deptFilter, setDeptFilter] = useState<string>('all');
   const [spaceFilter, setSpaceFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<ActivityStatus | 'Todos'>('Todos');
+  const [selectedStatuses, setSelectedStatuses] = useState<Set<ActivityStatus>>(
+    () => new Set(DEFAULT_ACTIVE_STATUSES)
+  );
   const [onlyConflicts, setOnlyConflicts] = useState(false);
+
+  const toggleStatus = (st: ActivityStatus) => {
+    setSelectedStatuses((prev) => {
+      const next = new Set(prev);
+      if (next.has(st)) {
+        // Keep at least one status active so the calendar is never unexpectedly blank.
+        if (next.size === 1) return prev;
+        next.delete(st);
+      } else {
+        next.add(st);
+      }
+      return next;
+    });
+  };
+
+  const ensureStatusVisible = (st: ActivityStatus) => {
+    setSelectedStatuses((prev) => {
+      if (prev.has(st)) return prev;
+      const next = new Set(prev);
+      next.add(st);
+      return next;
+    });
+  };
+
+  const isDefaultStatuses =
+    selectedStatuses.size === DEFAULT_ACTIVE_STATUSES.length &&
+    DEFAULT_ACTIVE_STATUSES.every((st) => selectedStatuses.has(st));
+  const [showRecurringInGrid, setShowRecurringInGrid] = useState(false);
+  const [isRecurringStripExpanded, setIsRecurringStripExpanded] = useState(true);
   const [showDeptPanel, setShowDeptPanel] = useState(true);
 
   const initialYm = useMemo(() => {
@@ -82,6 +116,7 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
     if (!initialActivityId) return;
     const target = activities.find((a) => a._id === initialActivityId);
     if (!target) return;
+    ensureStatusVisible(target.status);
     const ym = parseYearMonth(getEffectiveDate(target));
     setViewYear(ym.year);
     setViewMonth(ym.month);
@@ -124,18 +159,38 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
     return flags;
   }, [activities, deptById, deptApprovedBaseMap]);
 
-  const filteredActivities = useMemo(() => {
+  const scopedActivities = useMemo(() => {
     return activities.filter((act) => {
       if (deptFilter !== 'all' && act.departmentId !== deptFilter) return false;
       if (spaceFilter !== 'all') {
         const actSpaces = act.spaces && act.spaces.length > 0 ? act.spaces : [act.space];
         if (!actSpaces.some((s) => s.includes(spaceFilter))) return false;
       }
-      if (statusFilter !== 'Todos' && act.status !== statusFilter) return false;
+      return true;
+    });
+  }, [activities, deptFilter, spaceFilter]);
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<ActivityStatus, number> = {
+      Aprobada: 0,
+      Propuesta: 0,
+      Completada: 0,
+      Observada: 0,
+      Cancelada: 0,
+    };
+    for (const act of scopedActivities) {
+      counts[act.status] += 1;
+    }
+    return counts;
+  }, [scopedActivities]);
+
+  const filteredActivities = useMemo(() => {
+    return scopedActivities.filter((act) => {
+      if (!selectedStatuses.has(act.status)) return false;
       if (onlyConflicts && !activityFlags.get(act._id)?.hasConflict) return false;
       return true;
     });
-  }, [activities, deptFilter, spaceFilter, statusFilter, onlyConflicts, activityFlags]);
+  }, [scopedActivities, selectedStatuses, onlyConflicts, activityFlags]);
 
   const firstWeekday = new Date(viewYear, viewMonth, 1).getDay(); // 0=Dom .. 6=Sáb
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
@@ -154,8 +209,10 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
     return cells;
   }, [totalCells, firstWeekday, daysInMonth, viewYear, viewMonth]);
 
-  const activitiesByDay = useMemo(() => {
-    const map = new Map<string, Map<string, ActivityDoc>>();
+  const { activitiesByDay, recurringInMonth, recurringByDay } = useMemo(() => {
+    const dayUniqueMap = new Map<string, Map<string, ActivityDoc>>();
+    const dayRecurringMap = new Map<string, Map<string, ActivityDoc>>();
+    const monthRecurringMap = new Map<string, ActivityDoc>();
     const monthStart = toIsoDate(viewYear, viewMonth, 1);
     const monthEnd = toIsoDate(viewYear, viewMonth, daysInMonth);
     const windowRange = { start: monthStart, end: monthEnd };
@@ -164,14 +221,24 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
       const occurrences = expandActivityOccurrences(act, windowRange);
       if (occurrences.length === 0) continue;
       const groupKey = act.jointGroupId || act._id;
+      const isRec = isRecurringActivity(act.recurrence);
+
+      if (isRec) {
+        const currentRec = monthRecurringMap.get(groupKey);
+        if (!currentRec || act.jointRole === 'organizer') {
+          monthRecurringMap.set(groupKey, act);
+        }
+      }
+
+      const targetContainer = isRec ? dayRecurringMap : dayUniqueMap;
       for (const cell of calendarCells) {
         if (!cell.iso) continue;
         const dayIso = cell.iso;
         if (occurrences.some((occ) => occ.start <= dayIso && dayIso <= occ.end)) {
-          let dayMap = map.get(dayIso);
+          let dayMap = targetContainer.get(dayIso);
           if (!dayMap) {
             dayMap = new Map<string, ActivityDoc>();
-            map.set(dayIso, dayMap);
+            targetContainer.set(dayIso, dayMap);
           }
           const current = dayMap.get(groupKey);
           if (!current || act.jointRole === 'organizer') {
@@ -182,11 +249,27 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
     }
 
     const result = new Map<string, ActivityDoc[]>();
-    for (const [dayIso, dayMap] of map.entries()) {
-      result.set(dayIso, Array.from(dayMap.values()));
+    const recListByDay = new Map<string, ActivityDoc[]>();
+    for (const cell of calendarCells) {
+      if (!cell.iso) continue;
+      const uniqueActs = Array.from(dayUniqueMap.get(cell.iso)?.values() || []);
+      const recActs = Array.from(dayRecurringMap.get(cell.iso)?.values() || []);
+      if (recActs.length > 0) {
+        recListByDay.set(cell.iso, recActs);
+      }
+      // Unique activities always appear first so recurring series never bury them.
+      const combined = showRecurringInGrid ? [...uniqueActs, ...recActs] : uniqueActs;
+      if (combined.length > 0) {
+        result.set(cell.iso, combined);
+      }
     }
-    return result;
-  }, [calendarCells, filteredActivities, viewYear, viewMonth, daysInMonth]);
+
+    return {
+      activitiesByDay: result,
+      recurringInMonth: Array.from(monthRecurringMap.values()),
+      recurringByDay: recListByDay,
+    };
+  }, [calendarCells, filteredActivities, viewYear, viewMonth, daysInMonth, showRecurringInGrid]);
 
   const jointGroupsById = useMemo(() => {
     const map = new Map<string, ActivityDoc[]>();
@@ -226,6 +309,7 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
   };
 
   const jumpToActivity = (act: ActivityDoc) => {
+    ensureStatusVisible(act.status);
     const ym = parseYearMonth(getEffectiveDate(act));
     setViewYear(ym.year);
     setViewMonth(ym.month);
@@ -331,23 +415,65 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
               <Icon name="warning" className="text-[16px]" />
               <span>Solo con conflicto</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setShowRecurringInGrid((v) => !v)}
+              aria-pressed={showRecurringInGrid}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-label text-label-md border transition-colors ${
+                showRecurringInGrid
+                  ? 'bg-light-secondary-container text-light-on-secondary-container border-light-secondary/30'
+                  : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant hover:bg-light-surface-container-low'
+              }`}
+            >
+              <Icon name="repeat" className="text-[16px]" />
+              <span>Recurrentes en grilla</span>
+            </button>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {(['Todos', ...ACTIVITY_STATUSES] as const).map((st) => {
-              const active = statusFilter === st;
+          <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filtrar por estado">
+            <button
+              type="button"
+              onClick={() => setSelectedStatuses(new Set(DEFAULT_ACTIVE_STATUSES))}
+              aria-hidden={isDefaultStatuses}
+              tabIndex={isDefaultStatuses ? -1 : 0}
+              className={`px-2 py-1 rounded-full font-label text-label-sm text-light-secondary hover:underline shrink-0 ${
+                isDefaultStatuses ? 'invisible pointer-events-none' : ''
+              }`}
+            >
+              Restablecer
+            </button>
+            {ACTIVITY_STATUSES.map((st) => {
+              const active = selectedStatuses.has(st);
+              const count = statusCounts[st];
+              const showCount = (st === 'Observada' || st === 'Cancelada') && count > 0;
               return (
                 <button
                   key={st}
                   type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-2.5 py-1 rounded-full font-label text-label-sm transition-colors ${
+                  aria-pressed={active}
+                  onClick={() => toggleStatus(st)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label text-label-sm transition-colors ${
                     active
                       ? 'bg-light-primary text-light-on-primary'
                       : 'bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container'
                   }`}
                 >
-                  {st}
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      active ? 'bg-light-on-primary' : STATUS_PILL_DOT[st]
+                    }`}
+                  />
+                  <span>{st}</span>
+                  {showCount && (
+                    <span
+                      className={`font-mono text-[10px] ${
+                        active ? 'text-light-on-primary/75' : 'text-light-outline'
+                      }`}
+                    >
+                      ({count})
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -407,11 +533,24 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
           </div>
         </div>
 
+        {/* Collapsible strip for recurring series in the visible month */}
+        <RecurringActivitiesStrip
+          recurringActivities={recurringInMonth}
+          selectedId={selectedId}
+          selectedJointGroupId={selectedActivity?.jointGroupId}
+          jointGroupsById={jointGroupsById}
+          activityFlags={activityFlags}
+          statusDotClass={STATUS_PILL_DOT}
+          expanded={isRecurringStripExpanded}
+          onToggleExpanded={() => setIsRecurringStripExpanded((v) => !v)}
+          onSelectActivity={setSelectedId}
+        />
+
         {/* Unified Calendar Grid (Domingo -> Sábado) */}
-        <div className="flex-1 px-6 pb-5 overflow-y-auto flex flex-col min-h-0">
-          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg overflow-hidden flex flex-col flex-1 min-h-[540px]">
+        <div className="flex-1 px-6 pb-5 overflow-y-auto min-h-0">
+          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg min-h-[540px]">
             {/* Weekday header: strictly Domingo to Sábado */}
-            <div className="grid grid-cols-7 border-b border-light-outline-variant bg-light-surface-container-low shrink-0">
+            <div className="sticky top-0 z-10 grid grid-cols-7 border-b border-light-outline-variant bg-light-surface-container-low rounded-t-lg">
               {WEEKDAYS_DESKTOP.map((dayName, idx) => (
                 <div
                   key={dayName}
@@ -425,30 +564,31 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
             </div>
 
             {/* Day cells */}
-            <div className="grid grid-cols-7 flex-1 auto-rows-fr divide-x divide-y divide-light-outline-variant/60">
+            <div className="grid grid-cols-7 auto-rows-[minmax(112px,auto)] divide-x divide-y divide-light-outline-variant/60">
               {calendarCells.map((cell, idx) => {
                 if (!cell.day || !cell.iso) {
                   return (
                     <div
                       key={`empty_${idx}`}
-                      className="bg-light-surface-container-low/40 p-1.5 min-h-[96px]"
+                      className="bg-light-surface-container-low/40 p-1.5 min-h-[112px]"
                     />
                   );
                 }
 
                 const dayActs = activitiesByDay.get(cell.iso) || [];
+                const dayRecurring = recurringByDay.get(cell.iso) || [];
                 const isSaturday = idx % 7 === 6;
 
                 return (
                   <div
                     key={cell.iso}
-                    className={`p-1.5 min-h-[96px] flex flex-col gap-1 overflow-hidden ${
+                    className={`p-1.5 min-h-[112px] flex flex-col gap-1 ${
                       isSaturday
                         ? 'bg-light-secondary-container/15'
                         : 'bg-light-surface-container-lowest'
                     }`}
                   >
-                    <div className="flex items-center justify-between px-1">
+                    <div className="flex items-center justify-between px-1 gap-1">
                       <span
                         className={`font-mono text-label-sm tabular-nums ${
                           isSaturday ? 'text-light-secondary font-bold' : 'text-light-outline'
@@ -456,14 +596,29 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
                       >
                         {cell.day}
                       </span>
-                      {dayActs.length > 0 && (
-                        <span className="font-mono text-[10px] text-light-outline">
-                          {dayActs.length}
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {!showRecurringInGrid && dayRecurring.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setIsRecurringStripExpanded(true)}
+                            title={`Recurrentes este día: ${dayRecurring
+                              .map((a) => `${a.departmentName} · ${a.title}`)
+                              .join(', ')}`}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-light-secondary-container/70 text-light-on-secondary-container font-mono text-[10px] hover:bg-light-secondary-container transition-colors"
+                          >
+                            <Icon name="repeat" className="text-[11px]" />
+                            <span>{dayRecurring.length}</span>
+                          </button>
+                        )}
+                        {dayActs.length > 0 && (
+                          <span className="font-mono text-[10px] text-light-outline">
+                            {dayActs.length}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="flex flex-col gap-1 overflow-y-auto no-scrollbar">
+                    <div className="flex flex-col gap-1">
                       {dayActs.map((act) => {
                         const groupMembers = act.jointGroupId
                           ? (jointGroupsById.get(act.jointGroupId) || []).filter(

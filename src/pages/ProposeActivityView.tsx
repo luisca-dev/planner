@@ -222,6 +222,9 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isCollaboratorEdit && activityToEdit) {
+      if (invalidTimeRange || selectedSpaces.length === 0 || missingExternalLocation) {
+        return;
+      }
       setSubmitting(true);
       try {
         await updateActivity(activityToEdit._id, {
@@ -230,12 +233,12 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
           requestedDate: activityToEdit.requestedDate,
           requestedEndDate: activityToEdit.requestedEndDate,
           recurrence: activityToEdit.recurrence,
-          timeSlot: activityToEdit.timeSlot,
-          startTime: activityToEdit.startTime,
-          endTime: activityToEdit.endTime,
-          allDay: activityToEdit.allDay,
+          timeSlot,
+          startTime,
+          endTime,
+          allDay,
           spaces: selectedSpaces,
-          externalLocation: activityToEdit.externalLocation,
+          externalLocation: hasExternalSpace ? externalLocation.trim() : undefined,
           strategicPriorityIds,
           requestedBudget: parsedBudget,
         });
@@ -299,7 +302,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
         <div className="flex flex-col">
           <h1 className="font-headline text-title-md text-blanco-puro leading-tight">
             {isCollaboratorEdit
-              ? 'Presupuesto en conjunto'
+              ? 'Participación en conjunto'
               : isEditing
                 ? 'Editar propuesta'
                 : 'Proponer actividad'}
@@ -348,7 +351,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
                   Actividad en conjunto · Organiza: {activityToEdit.organizerDepartmentName || 'Otro departamento'}
                 </span>
                 <p className="font-body text-body-sm">
-                  Las fechas, horario y espacios son administrados por el organizador. Aquí puedes registrar el presupuesto individual y el aporte de {currentDepartment.name}.
+                  El título y las fechas son administrados por el organizador. Aquí puedes ajustar el horario, los espacios, el aporte y el presupuesto individual de {currentDepartment.name}.
                 </p>
               </div>
             </div>
@@ -357,27 +360,15 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
               <h2 className="font-headline text-title-md text-light-on-surface">
                 {activityToEdit.title}
               </h2>
-              <div className="grid grid-cols-2 gap-2 text-body-sm pt-1 border-t border-light-outline-variant/60">
+              <div className="flex flex-col gap-1.5 text-body-sm pt-1 border-t border-light-outline-variant/60">
                 <div>
                   <span className="block font-label text-label-sm text-light-outline">Fechas</span>
                   <span className="font-mono text-label-md text-light-on-surface">
                     {formatDateRange(activityToEdit.requestedDate, activityToEdit.requestedEndDate)}
                   </span>
                 </div>
-                <div>
-                  <span className="block font-label text-label-sm text-light-outline">Horario</span>
-                  <span className="font-mono text-label-md text-light-on-surface">
-                    {activityToEdit.timeSlot}
-                  </span>
-                </div>
-                <div className="col-span-2">
-                  <span className="block font-label text-label-sm text-light-outline">Espacios</span>
-                  <span className="font-body text-label-md text-light-on-surface">
-                    {activityToEdit.space}
-                  </span>
-                </div>
                 {isRecurringActivity(activityToEdit.recurrence) && (
-                  <div className="col-span-2">
+                  <div>
                     <span className="block font-label text-label-sm text-light-outline">Repetición</span>
                     <span className="inline-flex items-center gap-1 font-label text-label-sm text-light-secondary">
                       <Icon name="repeat" className="text-[14px]" />
@@ -387,6 +378,134 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
                 )}
               </div>
             </div>
+
+            <div className="flex flex-col gap-gutter-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-label text-label-md text-light-on-surface-variant">
+                  Horario de {currentDepartment.name}
+                </span>
+                <label className="inline-flex items-center gap-2 font-label text-label-sm text-light-on-surface-variant cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allDay}
+                    onChange={(e) => setAllDay(e.target.checked)}
+                    className="rounded border-light-outline-variant text-light-secondary focus:ring-light-secondary"
+                  />
+                  <span>Todo el día</span>
+                </label>
+              </div>
+              {!allDay && (
+                <div className="grid grid-cols-2 gap-gutter-sm">
+                  <label className="flex flex-col gap-gutter-xs">
+                    <span className="font-label text-label-sm text-light-outline">Inicio</span>
+                    <input
+                      type="time"
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                      required={!allDay}
+                      aria-label="Hora inicio"
+                      className="w-full box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-gutter-xs">
+                    <span className="font-label text-label-sm text-light-outline">Fin</span>
+                    <input
+                      type="time"
+                      value={endTime}
+                      onChange={(e) => setEndTime(e.target.value)}
+                      required={!allDay}
+                      aria-label="Hora fin"
+                      className="w-full box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                    />
+                  </label>
+                </div>
+              )}
+              {invalidTimeRange ? (
+                <span className="font-body text-body-sm text-light-error">
+                  La hora de fin debe ser posterior a la hora de inicio.
+                </span>
+              ) : (
+                <span className="font-body text-body-sm text-light-outline tabular-nums">
+                  Horario seleccionado: {timeSlot}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-md text-light-on-surface-variant">
+                Espacios de {currentDepartment.name}
+              </span>
+              {spaces.length === 0 ? (
+                <p className="font-body text-body-sm text-light-outline">
+                  No hay espacios cargados en la base de datos.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {spaces.map((sp) => {
+                    const selected = selectedSpaces.includes(sp);
+                    return (
+                      <button
+                        key={sp}
+                        type="button"
+                        onClick={() => toggleSpace(sp)}
+                        aria-pressed={selected}
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full font-label text-label-sm border transition-colors ${
+                          selected
+                            ? 'bg-light-primary text-light-on-primary border-light-primary'
+                            : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant hover:border-light-secondary'
+                        }`}
+                      >
+                        <Icon name={selected ? 'check_circle' : 'add'} className="text-[15px]" />
+                        <span>{sp}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {hasExternalSpace && (
+                <label className="flex flex-col gap-gutter-xs mt-1">
+                  <span className="font-label text-label-md text-light-on-surface-variant">
+                    Lugar del evento (externo)
+                  </span>
+                  <div className="relative flex items-center">
+                    <Icon name="location_on" className="text-light-outline text-[20px] absolute left-3 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={externalLocation}
+                      onChange={(e) => setExternalLocation(e.target.value)}
+                      placeholder="Ej. Parque Zonal, Campo Deportivo, Casa de familia..."
+                      required
+                      className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                    />
+                  </div>
+                </label>
+              )}
+            </div>
+
+            {liveConflicts.length > 0 && (
+              <div className="flex items-start gap-gutter-sm p-3 rounded-md bg-light-error-container text-light-on-error-container">
+                <Icon name="warning" className="text-[20px] shrink-0 mt-0.5" />
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-label text-label-md">
+                    Conflicto de ambiente detectado
+                  </span>
+                  <p className="font-body text-body-sm">
+                    Se solapa con{' '}
+                    {liveConflicts
+                      .map((c) => {
+                        const overlapDates = getConflictOverlapDates(candidate, c);
+                        const datesPart =
+                          overlapDates.length > 0
+                            ? ` · ${formatConflictDatesSummary(overlapDates)}`
+                            : '';
+                        return `${c.departmentName} (${getSharedConflictSpaces(candidate, c).join(', ')} · ${c.timeSlot}${datesPart})`;
+                      })
+                      .join('; ')}
+                    .
+                  </p>
+                </div>
+              </div>
+            )}
 
             <label className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-md text-light-on-surface-variant">
@@ -428,11 +547,11 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
             <div className="flex flex-col gap-gutter-sm pt-gutter-sm">
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || invalidTimeRange || selectedSpaces.length === 0 || missingExternalLocation}
                 className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3.5 rounded-md bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors font-label text-label-lg disabled:opacity-50"
               >
                 <Icon name="save" className="text-[18px]" />
-                <span>{submitting ? 'Guardando...' : 'Guardar mi presupuesto'}</span>
+                <span>{submitting ? 'Guardando...' : 'Guardar mi participación'}</span>
               </button>
 
               <button

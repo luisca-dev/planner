@@ -205,11 +205,21 @@ export async function updateActivityDoc(
   const existing = await db.get<ActivityDoc>(activityId);
   const now = new Date().toISOString();
 
-  // Collaborator can only update their own participation description & individual budget
+  // Collaborator can update their own participation details (description, budget, schedule & spaces)
   if (existing.jointRole === 'collaborator') {
+    const trimmedExternalLocation = input.spaces.includes(EXTERNAL_SPACE)
+      ? input.externalLocation?.trim() || undefined
+      : undefined;
     const updatedCollab: ActivityDoc = {
       ...existing,
       description: input.description.trim(),
+      timeSlot: input.timeSlot,
+      startTime: input.allDay ? undefined : input.startTime,
+      endTime: input.allDay ? undefined : input.endTime,
+      allDay: Boolean(input.allDay),
+      space: formatSpacesLabel(input.spaces, trimmedExternalLocation),
+      spaces: input.spaces,
+      externalLocation: trimmedExternalLocation,
       requestedBudget: input.requestedBudget,
       approvedBudget: undefined,
       status: existing.status === 'Observada' ? 'Propuesta' : existing.status,
@@ -218,7 +228,7 @@ export async function updateActivityDoc(
     const res = await db.put(updatedCollab);
     return {
       docs: [{ ...updatedCollab, _rev: res.rev }],
-      toastMessage: 'Presupuesto individual actualizado',
+      toastMessage: 'Participación en conjunto actualizada',
     };
   }
 
@@ -279,13 +289,6 @@ export async function updateActivityDoc(
             requestedDate: updated.requestedDate,
             requestedEndDate: updated.requestedEndDate,
             recurrence: updated.recurrence,
-            timeSlot: updated.timeSlot,
-            startTime: updated.startTime,
-            endTime: updated.endTime,
-            allDay: updated.allDay,
-            space: updated.space,
-            spaces: updated.spaces,
-            externalLocation: updated.externalLocation,
             strategicPriorityId: updated.strategicPriorityId,
             strategicPriorityIds: updated.strategicPriorityIds,
             updatedAt: now,
