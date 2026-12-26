@@ -1,15 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useMia } from '../../context/MiaContext';
-import type { TeamMemberStatus } from '../../types/mia';
-import { getInitials } from '../../utils/conflicts';
+import { getInitials, isTeamMemberPending } from '../../utils/conflicts';
 import { Icon } from '../../components/Icon';
 import { StatusIcon } from '../../components/StatusIcon';
 
 type TeamStatusFilter = 'Todos' | 'Propuestos' | 'Aprobado' | 'Rechazado';
-
-function isPendingStatus(status: TeamMemberStatus): boolean {
-  return status === 'Propuesto' || status === 'En Junta';
-}
 
 export const MayordomiaTeamDesktop: React.FC = () => {
   const { departments, teamMembers, reviewTeamMembers } = useMia();
@@ -17,7 +12,7 @@ export const MayordomiaTeamDesktop: React.FC = () => {
   const [deptSearch, setDeptSearch] = useState('');
   const [selectedDeptId, setSelectedDeptId] = useState<string>(() => {
     const firstWithPending = departments.find((d) =>
-      teamMembers.some((m) => m.departmentId === d._id && isPendingStatus(m.status))
+      teamMembers.some((m) => m.departmentId === d._id && isTeamMemberPending(m.status))
     );
     return firstWithPending?._id ?? 'all';
   });
@@ -41,7 +36,7 @@ export const MayordomiaTeamDesktop: React.FC = () => {
     for (const m of teamMembers) {
       const entry = stats.get(m.departmentId) || { total: 0, pending: 0, approved: 0 };
       entry.total += 1;
-      if (isPendingStatus(m.status)) entry.pending += 1;
+      if (isTeamMemberPending(m.status)) entry.pending += 1;
       if (m.status === 'Aprobado') entry.approved += 1;
       stats.set(m.departmentId, entry);
     }
@@ -62,7 +57,7 @@ export const MayordomiaTeamDesktop: React.FC = () => {
   const visibleMembers = useMemo(() => {
     if (statusFilter === 'Todos') return deptMembers;
     if (statusFilter === 'Propuestos') {
-      return deptMembers.filter((m) => isPendingStatus(m.status));
+      return deptMembers.filter((m) => isTeamMemberPending(m.status));
     }
     return deptMembers.filter((m) => m.status === statusFilter);
   }, [deptMembers, statusFilter]);
@@ -131,14 +126,14 @@ export const MayordomiaTeamDesktop: React.FC = () => {
     }
   };
 
-  const totalPending = teamMembers.filter((m) => isPendingStatus(m.status)).length;
+  const totalPending = teamMembers.filter((m) => isTeamMemberPending(m.status)).length;
   const totalApproved = teamMembers.filter((m) => m.status === 'Aprobado').length;
   const activeDeptName =
     selectedDeptId === 'all'
       ? 'Todos los departamentos'
       : deptById.get(selectedDeptId)?.name || 'Departamento';
 
-  const deptPendingCount = deptMembers.filter((m) => isPendingStatus(m.status)).length;
+  const deptPendingCount = deptMembers.filter((m) => isTeamMemberPending(m.status)).length;
   const deptApprovedCount = deptMembers.filter((m) => m.status === 'Aprobado').length;
   const deptRejectedCount = deptMembers.filter((m) => m.status === 'Rechazado').length;
 

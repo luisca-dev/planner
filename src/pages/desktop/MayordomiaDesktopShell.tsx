@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useMia } from '../../context/MiaContext';
 import { APP_BRAND, PLANNING_LABEL } from '../../constants/app';
-import { getInitials } from '../../utils/conflicts';
+import { getInitials, isTeamMemberPending } from '../../utils/conflicts';
 import { Icon } from '../../components/Icon';
 import { MiaLogo } from '../../components/MiaLogo';
 import { SyncStatusBadge } from '../../components/SyncStatusBadge';
@@ -24,9 +24,7 @@ export const MayordomiaDesktopShell: React.FC<MayordomiaDesktopShellProps> = ({
   const [focusActivityId, setFocusActivityId] = useState<string | null>(null);
 
   const pendingActivitiesCount = activities.filter((a) => a.status === 'Propuesta').length;
-  const pendingTeamCount = teamMembers.filter(
-    (m) => m.status === 'Propuesto' || m.status === 'En Junta'
-  ).length;
+  const pendingTeamCount = teamMembers.filter((m) => isTeamMemberPending(m.status)).length;
   const pendingAcquisitionsCount = acquisitions.filter(
     (a) => a.status === 'Propuesta' || a.status === 'Observada'
   ).length;

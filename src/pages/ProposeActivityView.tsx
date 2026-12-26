@@ -16,6 +16,7 @@ import {
   formatCurrency,
   formatDateRange,
   formatTimeRange,
+  getActivityCommittedBudget,
   getConflictOverlapDates,
   getSharedConflictSpaces,
 } from '../utils/conflicts';
@@ -83,14 +84,7 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
             a.status !== 'Cancelada' &&
             a._id !== activityToEdit?._id
         )
-        .reduce(
-          (sum, a) =>
-            sum +
-            (a.status === 'Aprobada' || a.status === 'Completada'
-              ? (a.approvedBudget ?? a.requestedBudget ?? 0)
-              : (a.requestedBudget || 0)),
-          0
-        )
+        .reduce((sum, a) => sum + getActivityCommittedBudget(a), 0)
     : 0;
 
   const parsedBudget = Math.max(0, parseFloat(budgetStr) || 0);

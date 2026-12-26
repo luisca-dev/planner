@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useMia } from '../context/MiaContext';
+import { useFocusHighlight } from '../hooks/useFocusHighlight';
 import { ACTIVITY_STATUSES, ACTIVITY_STATUS_META } from '../constants/db';
 import { UI_LABELS } from '../constants/app';
 import type { ActivityDoc, ActivityStatus } from '../types/mia';
@@ -8,8 +9,10 @@ import {
   formatConflictDatesSummary,
   formatCurrency,
   formatDateRange,
+  getActivityCommittedBudget,
   getConflictOverlapDates,
   getSharedConflictSpaces,
+  isActivityApproved,
 } from '../utils/conflicts';
 import {
   expandActivityOccurrences,
@@ -41,37 +44,18 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
   const { currentDepartment, activities, strategicPriorities, cancelActivity } = useMia();
   const [filter, setFilter] = useState<FilterKey>('Todas');
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
-  const [highlightedId, setHighlightedId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!focusActivityId) return;
-    setFilter('Todas');
-    setHighlightedId(focusActivityId);
-    const scrollTimer = window.setTimeout(() => {
-      const el = document.getElementById(`activity-card-${focusActivityId}`);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 60);
-    const clearTimer = window.setTimeout(() => {
-      setHighlightedId((prev) => (prev === focusActivityId ? null : prev));
-    }, 2800);
-    return () => {
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(clearTimer);
-    };
-  }, [focusActivityId, focusNonce]);
+  const highlightedId = useFocusHighlight(
+    focusActivityId,
+    focusNonce,
+    'activity-card',
+    () => setFilter('Todas')
+  );
 
   if (!currentDepartment) return null;
 
   const myActivities = activities.filter((a) => a.departmentId === currentDepartment._id);
   const activeOnly = myActivities.filter((a) => a.status !== 'Cancelada');
-  const totalCommitted = activeOnly.reduce(
-    (sum, a) =>
-      sum +
-      (a.status === 'Aprobada' || a.status === 'Completada'
-        ? (a.approvedBudget ?? a.requestedBudget ?? 0)
-        : (a.requestedBudget || 0)),
-    0
-  );
+  const totalCommitted = activeOnly.reduce((sum, a) => sum + getActivityCommittedBudget(a), 0);
   const remaining = currentDepartment.maxBudget - totalCommitted;
 
   const tabs: { key: FilterKey; label: string; icon?: string }[] = [
@@ -135,7 +119,7 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
                 ? [act.strategicPriorityId]
                 : [];
             const actPriorities = strategicPriorities.filter((p) => prioIds.includes(p.id));
-            const isApproved = act.status === 'Aprobada' || act.status === 'Completada';
+            const isApproved = isActivityApproved(act.status);
             const canEditOrCancel = act.status === 'Propuesta' || act.status === 'Observada';
             return (
               <article

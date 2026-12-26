@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useMia } from '../context/MiaContext';
+import { useFocusHighlight } from '../hooks/useFocusHighlight';
 import { UI_LABELS } from '../constants/app';
-import type { TeamMemberDoc, TeamMemberStatus } from '../types/mia';
-import { getInitials, sanitizeDni } from '../utils/conflicts';
+import type { TeamMemberDoc } from '../types/mia';
+import { getInitials, isTeamMemberPending, sanitizeDni } from '../utils/conflicts';
 import { Icon } from '../components/Icon';
 import { SectionHeader } from '../components/SectionHeader';
 import { FilterTabs } from '../components/FilterTabs';
@@ -11,10 +12,6 @@ import { BottomSheet } from '../components/BottomSheet';
 import { DniInput } from '../components/DniInput';
 
 type TeamFilter = 'Todos' | 'Aprobado' | 'Propuesto';
-
-function isProposedStatus(status: TeamMemberStatus): boolean {
-  return status === 'Propuesto' || status === 'En Junta';
-}
 
 interface TeamViewProps {
   focusMemberId?: string | null;
@@ -33,24 +30,12 @@ export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce })
   const [profession, setProfession] = useState('');
   const [roleTitle, setRoleTitle] = useState('');
   const [saving, setSaving] = useState(false);
-  const [highlightedId, setHighlightedId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!focusMemberId) return;
-    setFilter('Todos');
-    setHighlightedId(focusMemberId);
-    const scrollTimer = window.setTimeout(() => {
-      const el = document.getElementById(`team-card-${focusMemberId}`);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 60);
-    const clearTimer = window.setTimeout(() => {
-      setHighlightedId((prev) => (prev === focusMemberId ? null : prev));
-    }, 2800);
-    return () => {
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(clearTimer);
-    };
-  }, [focusMemberId, focusNonce]);
+  const highlightedId = useFocusHighlight(
+    focusMemberId,
+    focusNonce,
+    'team-card',
+    () => setFilter('Todos')
+  );
 
   if (!currentDepartment) return null;
 
@@ -83,13 +68,13 @@ export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce })
 
   const myTeam = teamMembers.filter((m) => m.departmentId === currentDepartment._id);
   const approvedCount = myTeam.filter((m) => m.status === 'Aprobado').length;
-  const pendingCount = myTeam.filter((m) => isProposedStatus(m.status)).length;
+  const pendingCount = myTeam.filter((m) => isTeamMemberPending(m.status)).length;
 
   const visible =
     filter === 'Todos'
       ? myTeam
       : filter === 'Propuesto'
-        ? myTeam.filter((m) => isProposedStatus(m.status))
+        ? myTeam.filter((m) => isTeamMemberPending(m.status))
         : myTeam.filter((m) => m.status === filter);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -176,7 +161,7 @@ export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce })
                   ? { cls: 'bg-light-error-container text-light-on-error-container', icon: 'cancel' }
                   : { cls: 'bg-warning-container text-on-warning-container', icon: 'schedule' };
 
-            const isEditable = isProposedStatus(member.status);
+            const isEditable = isTeamMemberPending(member.status);
 
             return (
               <article

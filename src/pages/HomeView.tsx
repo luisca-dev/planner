@@ -7,8 +7,11 @@ import {
   formatConflictDatesSummary,
   formatCurrency,
   formatDateRange,
+  getActivityCommittedBudget,
   getConflictOverlapDates,
   getSharedConflictSpaces,
+  isActivityApproved,
+  isTeamMemberPending,
 } from '../utils/conflicts';
 import { formatRecurrenceSummary, isRecurringActivity } from '../utils/recurrence';
 import { Icon } from '../components/Icon';
@@ -43,17 +46,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const myTeam = teamMembers.filter((m) => m.departmentId === currentDepartment._id);
 
   const totalPending = activeActivities
-    .filter((a) => a.status !== 'Aprobada' && a.status !== 'Completada')
+    .filter((a) => !isActivityApproved(a.status))
     .reduce((sum, a) => sum + (a.requestedBudget || 0), 0);
   const totalApproved = activeActivities
-    .filter((a) => a.status === 'Aprobada' || a.status === 'Completada')
-    .reduce((sum, a) => sum + (a.approvedBudget ?? a.requestedBudget ?? 0), 0);
+    .filter((a) => isActivityApproved(a.status))
+    .reduce((sum, a) => sum + getActivityCommittedBudget(a), 0);
   const totalCommitted = activeActivities.reduce(
-    (sum, a) =>
-      sum +
-      (a.status === 'Aprobada' || a.status === 'Completada'
-        ? (a.approvedBudget ?? a.requestedBudget ?? 0)
-        : (a.requestedBudget || 0)),
+    (sum, a) => sum + getActivityCommittedBudget(a),
     0
   );
 
@@ -65,9 +64,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const conflictCount = activeActivities.filter(
     (a) => findActivityConflicts(a, activities).length > 0
   ).length;
-  const pendingTeamCount = myTeam.filter(
-    (m) => m.status === 'Propuesto' || m.status === 'En Junta'
-  ).length;
+  const pendingTeamCount = myTeam.filter((m) => isTeamMemberPending(m.status)).length;
 
   return (
     <div className="flex flex-col gap-gutter-lg">
