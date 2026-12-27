@@ -61,6 +61,7 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
     spaces,
     strategicPriorities,
     reviewActivity,
+    toggleActivityExcludedDate,
   } = useMia();
 
   const [deptFilter, setDeptFilter] = useState<string>('all');
@@ -110,6 +111,7 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
   const [viewYear, setViewYear] = useState<number>(initialYm.year);
   const [viewMonth, setViewMonth] = useState<number>(initialYm.month);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedOccurrenceDate, setSelectedOccurrenceDate] = useState<string | null>(null);
 
   const selectedActivity = useMemo(
     () => activities.find((a) => a._id === selectedId) || null,
@@ -125,6 +127,7 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
     setViewYear(ym.year);
     setViewMonth(ym.month);
     setSelectedId(target._id);
+    setSelectedOccurrenceDate(null);
     onConsumeInitialActivity?.();
   }, [initialActivityId, activities, onConsumeInitialActivity]);
 
@@ -325,6 +328,7 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
     setViewYear(ym.year);
     setViewMonth(ym.month);
     setSelectedId(act._id);
+    setSelectedOccurrenceDate(null);
   };
 
   const pendingProposals = activities.filter((a) => a.status === 'Propuesta');
@@ -554,7 +558,10 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
           statusDotClass={STATUS_PILL_DOT}
           expanded={isRecurringStripExpanded}
           onToggleExpanded={() => setIsRecurringStripExpanded((v) => !v)}
-          onSelectActivity={setSelectedId}
+          onSelectActivity={(id) => {
+            setSelectedId(id);
+            setSelectedOccurrenceDate(null);
+          }}
         />
 
         {/* Unified Calendar Grid (Domingo -> Sábado) */}
@@ -662,7 +669,10 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
                           <button
                             key={act.jointGroupId || act._id}
                             type="button"
-                            onClick={() => setSelectedId(act._id)}
+                            onClick={() => {
+                              setSelectedId(act._id);
+                              setSelectedOccurrenceDate(cell.iso);
+                            }}
                             title={pillTitle}
                             className={`w-full text-left px-1.5 py-1 rounded-sm border transition-all flex items-center gap-1.5 ${
                               isSelected
@@ -731,9 +741,17 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
           viewMonthStart={monthStart}
           viewMonthEnd={monthEnd}
           viewMonthLabel={`${MONTH_NAMES[viewMonth]} ${viewYear}`}
+          selectedOccurrenceDate={selectedOccurrenceDate}
           onReview={reviewActivity}
-          onSelectActivity={setSelectedId}
-          onClose={() => setSelectedId(null)}
+          onToggleExcludedDate={toggleActivityExcludedDate}
+          onSelectActivity={(id) => {
+            setSelectedId(id);
+            setSelectedOccurrenceDate(null);
+          }}
+          onClose={() => {
+            setSelectedId(null);
+            setSelectedOccurrenceDate(null);
+          }}
         />
       )}
     </div>

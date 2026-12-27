@@ -14,7 +14,7 @@ import {
   formatRecurrenceSummary,
   getDefaultRecurrenceForDate,
 } from '../utils/recurrence';
-import { formatDateRange } from '../utils/conflicts';
+import { formatDateRange, formatDisplayDate } from '../utils/conflicts';
 import { DatePicker } from './DatePicker';
 import { Icon } from './Icon';
 
@@ -44,6 +44,25 @@ export const RecurrencePicker: React.FC<RecurrencePickerProps> = ({
   const weekdays = value?.weekdays || [];
   const monthlyOrdinals = value?.monthlyOrdinals || [];
   const untilDate = value?.untilDate || '';
+  const excludedDates = useMemo(
+    () => [...(value?.excludedDates || [])].sort(),
+    [value?.excludedDates]
+  );
+
+  const toggleExcludedDate = (isoDate: string) => {
+    if (!value) return;
+    const nextSet = new Set(value.excludedDates || []);
+    if (nextSet.has(isoDate)) {
+      nextSet.delete(isoDate);
+    } else {
+      nextSet.add(isoDate);
+    }
+    const nextExcluded = Array.from(nextSet).sort();
+    onChange({
+      ...value,
+      excludedDates: nextExcluded.length > 0 ? nextExcluded : undefined,
+    });
+  };
 
   const occurrences = useMemo(() => {
     if (!value || value.frequency === 'none' || !value.untilDate) return [];
@@ -63,6 +82,9 @@ export const RecurrencePicker: React.FC<RecurrencePickerProps> = ({
       return;
     }
     const base = getDefaultRecurrenceForDate(startDate, nextFreq, untilDate);
+    if (value?.excludedDates && value.excludedDates.length > 0) {
+      base.excludedDates = value.excludedDates;
+    }
     // Preservar días/ordinales si ya existen al alternar entre semanal y mensual
     if (nextFreq === 'weekly' && value?.weekdays && value.weekdays.length > 0) {
       base.weekdays = value.weekdays;
@@ -283,6 +305,9 @@ export const RecurrencePicker: React.FC<RecurrencePickerProps> = ({
                     {occurrences.length === 1
                       ? '1 fecha programada'
                       : `${occurrences.length} fechas programadas`}
+                    {excludedDates.length > 0
+                      ? ` · ${excludedDates.length} ${excludedDates.length === 1 ? 'excluida' : 'excluidas'}`
+                      : ''}
                     {occurrences.length >= MAX_RECURRENCE_OCCURRENCES ? ' (máx. alcanzado)' : ''}
                   </p>
                 </div>
@@ -299,19 +324,48 @@ export const RecurrencePicker: React.FC<RecurrencePickerProps> = ({
             )}
 
             {showDates && occurrences.length > 0 && !validationError && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {visibleOccurrences.map((occ) => (
-                  <span
-                    key={`${occ.start}_${occ.end}`}
-                    className="px-2 py-0.5 rounded-full bg-light-surface-container-lowest border border-light-outline-variant font-mono text-[11px] text-light-on-surface-variant tabular-nums"
-                  >
-                    {formatDateRange(occ.start, occ.end)}
-                  </span>
-                ))}
-                {remainingCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-mono text-[11px] tabular-nums">
-                    +{remainingCount} más
-                  </span>
+              <div className="flex flex-col gap-2 pt-1">
+                <div className="flex flex-wrap gap-1.5">
+                  {visibleOccurrences.map((occ) => (
+                    <button
+                      key={`${occ.start}_${occ.end}`}
+                      type="button"
+                      disabled={occurrences.length <= 1}
+                      onClick={() => toggleExcludedDate(occ.start)}
+                      title="Excluir esta fecha de la serie"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-surface-container-lowest border border-light-outline-variant font-mono text-[11px] text-light-on-surface-variant hover:border-light-error hover:text-light-error disabled:opacity-60 tabular-nums transition-colors"
+                    >
+                      <span>{formatDateRange(occ.start, occ.end)}</span>
+                      <Icon name="close" className="text-[12px]" />
+                    </button>
+                  ))}
+                  {remainingCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-mono text-[11px] tabular-nums">
+                      +{remainingCount} más
+                    </span>
+                  )}
+                </div>
+
+                {excludedDates.length > 0 && (
+                  <div className="flex flex-col gap-1 pt-1.5 border-t border-light-outline-variant/60">
+                    <span className="font-label text-[10px] uppercase tracking-wide text-light-outline">
+                      Fechas excluidas ({excludedDates.length}) — toca para restaurar
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {excludedDates.map((iso) => (
+                        <button
+                          key={iso}
+                          type="button"
+                          onClick={() => toggleExcludedDate(iso)}
+                          title="Restaurar esta fecha en la serie"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-error-container/60 border border-light-error/30 font-mono text-[11px] text-light-on-error-container line-through hover:bg-success-container hover:text-on-success-container hover:no-underline tabular-nums transition-colors"
+                        >
+                          <span>{formatDisplayDate(iso)}</span>
+                          <Icon name="add" className="text-[12px]" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
             )}

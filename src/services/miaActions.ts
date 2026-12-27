@@ -10,6 +10,7 @@ import {
   cancelActivityDoc,
   proposeActivityDoc,
   reviewActivityDoc,
+  toggleActivityExcludedDateDoc,
   updateActivityDoc,
   type ActivityFormInput,
   type ActivityReviewInput,
@@ -115,6 +116,13 @@ export function createMiaActions({
     reviewActivity: async (activityId: string, input: ActivityReviewInput) => {
       if (!db) return;
       const { docs, toastMessage } = await reviewActivityDoc(db, activityId, input);
+      applyLocalDocs(docs as unknown as Array<Record<string, unknown>>);
+      showToast(toastMessage, 'success');
+    },
+
+    toggleActivityExcludedDate: async (activityId: string, isoDate: string) => {
+      if (!db) return;
+      const { docs, toastMessage } = await toggleActivityExcludedDateDoc(db, activityId, isoDate);
       applyLocalDocs(docs as unknown as Array<Record<string, unknown>>);
       showToast(toastMessage, 'success');
     },

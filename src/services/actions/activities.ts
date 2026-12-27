@@ -506,3 +506,74 @@ export async function reviewActivityDoc(
     toastMessage,
   };
 }
+
+export async function toggleActivityExcludedDateDoc(
+  db: PouchDB.Database,
+  activityId: string,
+  isoDate: string
+): Promise<ActivityMutationResult> {
+  const existing = await db.get<ActivityDoc>(activityId);
+  const rec = existing.recurrence;
+  if (!rec || rec.frequency === 'none' || !rec.untilDate) {
+    return { docs: [existing], toastMessage: 'La actividad no es recurrente' };
+  }
+
+  const now = new Date().toISOString();
+  const currentSet = new Set(rec.excludedDates || []);
+  const restored = currentSet.has(isoDate);
+  if (restored) {
+    currentSet.delete(isoDate);
+  } else {
+    currentSet.add(isoDate);
+  }
+  const nextExcluded = Array.from(currentSet).sort();
+  const nextRecurrence: ActivityRecurrence = {
+    ...rec,
+    excludedDates: nextExcluded.length > 0 ? nextExcluded : undefined,
+  };
+
+  const updated: ActivityDoc = {
+    ...existing,
+    recurrence: nextRecurrence,
+    updatedAt: now,
+  };
+  const toastMessage = restored
+    ? 'Ocurrencia restaurada en la serie'
+    : 'Ocurrencia excluida de la serie';
+
+  if (existing.jointRole === 'organizer' && existing.jointGroupId) {
+    const allResult = await db.allDocs({ include_docs: true });
+    const docsToWrite: ActivityDoc[] = [updated];
+    for (const row of allResult.rows) {
+      const doc = row.doc as unknown as ActivityDoc | undefined;
+      if (
+        doc &&
+        doc.type === 'activity' &&
+        doc.jointGroupId === existing.jointGroupId &&
+        doc._id !== existing._id &&
+        doc.status !== 'Cancelada' &&
+        doc.recurrence
+      ) {
+        docsToWrite.push({
+          ...doc,
+          recurrence: {
+            ...doc.recurrence,
+            excludedDates: nextExcluded.length > 0 ? nextExcluded : undefined,
+          },
+          updatedAt: now,
+        });
+      }
+    }
+    const results = await db.bulkDocs(docsToWrite);
+    return {
+      docs: attachBulkRevs(docsToWrite, results),
+      toastMessage,
+    };
+  }
+
+  const res = await db.put(updated);
+  return {
+    docs: [{ ...updated, _rev: res.rev }],
+    toastMessage,
+  };
+}
