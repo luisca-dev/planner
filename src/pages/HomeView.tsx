@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useMia } from '../context/MiaContext';
 import { ACTIVITY_STATUS_META } from '../constants/db';
 import { UI_LABELS } from '../constants/app';
+import { summarizeChurchAnnualPlan } from '../utils/annualPlan';
 import {
   findActivityConflicts,
   formatConflictDatesSummary,
@@ -24,6 +25,7 @@ import type { MiaNotification } from '../utils/notifications';
 interface HomeViewProps {
   onNavigateTab: (tab: MainTab) => void;
   onOpenPropose: () => void;
+  onOpenAnnualPlan?: () => void;
   unreadNotifications?: MiaNotification[];
   onOpenNotifications?: () => void;
   onDismissNotifications?: () => void;
@@ -33,6 +35,7 @@ interface HomeViewProps {
 export const HomeView: React.FC<HomeViewProps> = ({
   onNavigateTab,
   onOpenPropose,
+  onOpenAnnualPlan,
   unreadNotifications = [],
   onOpenNotifications,
   onDismissNotifications,
@@ -50,6 +53,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
     spiritualReminders,
     strategicPriorities,
   } = useMia();
+
+  const annualSummary = useMemo(
+    () =>
+      currentDepartment
+        ? summarizeChurchAnnualPlan(activities, currentDepartment.year)
+        : { totalActivities: 0, totalDepartments: 0 },
+    [activities, currentDepartment]
+  );
 
   if (!currentUser || !currentDepartment) return null;
 
@@ -369,6 +380,32 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
         <Icon name="chevron_right" className="text-[20px] text-light-outline shrink-0" />
       </button>
+
+      {/* Plan anual de la iglesia */}
+      {onOpenAnnualPlan && (
+        <button
+          type="button"
+          onClick={onOpenAnnualPlan}
+          className="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md text-left flex items-center justify-between gap-gutter-sm hover:border-light-secondary transition-colors"
+        >
+          <div className="flex items-center gap-gutter-sm min-w-0">
+            <div className="w-10 h-10 rounded-full bg-deep-obsidian text-blanco-puro flex items-center justify-center shrink-0">
+              <Icon name="calendar_month" className="text-[20px]" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-label text-label-md text-light-on-surface">
+                Plan anual de la iglesia
+              </p>
+              <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums truncate">
+                {annualSummary.totalActivities > 0
+                  ? `Mostrar plan anual ${currentDepartment.year} · ${annualSummary.totalActivities} ${annualSummary.totalActivities === 1 ? 'actividad' : 'actividades'} · ${annualSummary.totalDepartments} ${annualSummary.totalDepartments === 1 ? 'ministerio' : 'ministerios'}`
+                  : `Mostrar plan anual consolidado ${currentDepartment.year}`}
+              </p>
+            </div>
+          </div>
+          <Icon name="chevron_right" className="text-[20px] text-light-outline shrink-0" />
+        </button>
+      )}
 
       {/* Próximas actividades */}
       <section className="flex flex-col gap-gutter-sm">

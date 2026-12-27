@@ -17,6 +17,7 @@ import { LoginStep1 } from './pages/LoginStep1';
 import { LoginStep2 } from './pages/LoginStep2';
 import { CompleteProfile } from './pages/CompleteProfile';
 import { HomeView } from './pages/HomeView';
+import { AnnualPlanView } from './pages/AnnualPlanView';
 import { ActivitiesView } from './pages/ActivitiesView';
 import { ProposeActivityView } from './pages/ProposeActivityView';
 import { TeamView } from './pages/TeamView';
@@ -43,6 +44,7 @@ function MiaAppShell() {
   const [pendingUser, setPendingUser] = useState<UserDoc | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [isProposeOpen, setIsProposeOpen] = useState(false);
+  const [isAnnualPlanOpen, setIsAnnualPlanOpen] = useState(false);
   const [editingActivity, setEditingActivity] = useState<ActivityDoc | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
@@ -50,6 +52,7 @@ function MiaAppShell() {
   const [focusTarget, setFocusTarget] = useState<{ tab: MainTab; id: string; nonce: number } | null>(null);
 
   useEffect(() => {
+    setIsAnnualPlanOpen(false);
     if (currentUser?.username) {
       setSeenNotifIds(loadSeenNotificationIds(currentUser.username));
     } else {
@@ -102,54 +105,64 @@ function MiaAppShell() {
     );
   }
 
-  const renderMobileShell = (wrapperClassName: string) => (
-    <div className={wrapperClassName}>
-      <AppHeader
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        unreadCount={unreadNotifications.length}
-        onOpenNotifications={() => setIsNotificationsOpen(true)}
-      />
-      {isElderAdvisor && (
-        <div className="shrink-0 bg-light-surface-container-lowest border-b border-light-outline-variant px-page-margin py-2 flex flex-col gap-1.5">
-          <span className="font-label text-label-sm text-light-outline uppercase tracking-wide">
-            Consejería · Mis ministerios ({advisedDepartments.length})
-          </span>
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-            {advisedDepartments.map((dept) => {
-              const active = dept._id === currentDepartment?._id;
-              return (
-                <button
-                  key={dept._id}
-                  type="button"
-                  onClick={() => setSelectedDepartmentId(dept._id)}
-                  aria-pressed={active}
-                  className={`px-3 py-1.5 rounded-full font-label text-label-sm border whitespace-nowrap shrink-0 transition-colors ${
-                    active
-                      ? 'bg-light-primary text-light-on-primary border-light-primary'
-                      : 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant hover:border-light-secondary'
-                  }`}
-                >
-                  {dept.name}
-                </button>
-              );
-            })}
-          </div>
+  const renderMobileShell = (wrapperClassName: string) => {
+    if (isAnnualPlanOpen) {
+      return (
+        <div className={wrapperClassName}>
+          <AnnualPlanView onClose={() => setIsAnnualPlanOpen(false)} />
         </div>
-      )}
-      <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
-        {activeTab === 'home' && (
-          <HomeView
-            onNavigateTab={setActiveTab}
-            onOpenPropose={() => {
-              setEditingActivity(null);
-              setIsProposeOpen(true);
-            }}
-            unreadNotifications={unreadNotifications}
-            onOpenNotifications={() => setIsNotificationsOpen(true)}
-            onDismissNotifications={markAllNotificationsRead}
-            onSelectNotification={handleSelectNotification}
-          />
+      );
+    }
+
+    return (
+      <div className={wrapperClassName}>
+        <AppHeader
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          unreadCount={unreadNotifications.length}
+          onOpenNotifications={() => setIsNotificationsOpen(true)}
+        />
+        {isElderAdvisor && (
+          <div className="shrink-0 bg-light-surface-container-lowest border-b border-light-outline-variant px-page-margin py-2 flex flex-col gap-1.5">
+            <span className="font-label text-label-sm text-light-outline uppercase tracking-wide">
+              Consejería · Mis ministerios ({advisedDepartments.length})
+            </span>
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              {advisedDepartments.map((dept) => {
+                const active = dept._id === currentDepartment?._id;
+                return (
+                  <button
+                    key={dept._id}
+                    type="button"
+                    onClick={() => setSelectedDepartmentId(dept._id)}
+                    aria-pressed={active}
+                    className={`px-3 py-1.5 rounded-full font-label text-label-sm border whitespace-nowrap shrink-0 transition-colors ${
+                      active
+                        ? 'bg-light-primary text-light-on-primary border-light-primary'
+                        : 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant hover:border-light-secondary'
+                    }`}
+                  >
+                    {dept.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         )}
+        <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-page-margin pt-gutter-md pb-gutter-lg">
+          {activeTab === 'home' && (
+            <HomeView
+              onNavigateTab={setActiveTab}
+              onOpenPropose={() => {
+                setEditingActivity(null);
+                setIsProposeOpen(true);
+              }}
+              onOpenAnnualPlan={() => setIsAnnualPlanOpen(true)}
+              unreadNotifications={unreadNotifications}
+              onOpenNotifications={() => setIsNotificationsOpen(true)}
+              onDismissNotifications={markAllNotificationsRead}
+              onSelectNotification={handleSelectNotification}
+            />
+          )}
         {activeTab === 'team' && (
           <TeamView
             focusMemberId={focusTarget?.tab === 'team' ? focusTarget.id : null}
@@ -174,9 +187,10 @@ function MiaAppShell() {
           />
         )}
       </main>
-      <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
-    </div>
-  );
+        <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
+      </div>
+    );
+  };
 
   let content: React.ReactNode;
 
