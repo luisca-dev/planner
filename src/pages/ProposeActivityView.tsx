@@ -20,15 +20,14 @@ import {
   getConflictOverlapDates,
   getSharedConflictSpaces,
 } from '../utils/conflicts';
-import {
-  expandActivityOccurrences,
-  formatRecurrenceSummary,
-  isRecurringActivity,
-} from '../utils/recurrence';
+import { expandActivityOccurrences, isRecurringActivity } from '../utils/recurrence';
 import { Icon } from '../components/Icon';
 import { DatePicker } from '../components/DatePicker';
 import { PriorityShapeGraphic } from '../components/PriorityBadge';
 import { RecurrencePicker } from '../components/RecurrencePicker';
+import { ActivitySpacesPicker } from './activities/ActivitySpacesPicker';
+import { CollaboratorDepartmentsPicker } from './activities/CollaboratorDepartmentsPicker';
+import { CollaboratorActivityForm } from './activities/CollaboratorActivityForm';
 
 interface ProposeActivityViewProps {
   onClose: () => void;
@@ -39,7 +38,15 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   onClose,
   activityToEdit,
 }) => {
-  const { currentDepartment, departments, activities, spaces, strategicPriorities, proposeActivity, updateActivity } = useMia();
+  const {
+    currentDepartment,
+    departments,
+    activities,
+    spaces,
+    strategicPriorities,
+    proposeActivity,
+    updateActivity,
+  } = useMia();
   const isEditing = Boolean(activityToEdit);
   const isCollaboratorEdit = Boolean(activityToEdit && activityToEdit.jointRole === 'collaborator');
 
@@ -64,7 +71,9 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   const [requestedEndDate, setRequestedEndDate] = useState(
     activityToEdit?.requestedEndDate || activityToEdit?.requestedDate || defaultDate
   );
-  const [startTime, setStartTime] = useState(activityToEdit?.startTime || DEFAULT_ACTIVITY_START_TIME);
+  const [startTime, setStartTime] = useState(
+    activityToEdit?.startTime || DEFAULT_ACTIVITY_START_TIME
+  );
   const [endTime, setEndTime] = useState(activityToEdit?.endTime || DEFAULT_ACTIVITY_END_TIME);
   const [allDay, setAllDay] = useState(Boolean(activityToEdit?.allDay));
   const [recurrence, setRecurrence] = useState<ActivityRecurrence | undefined>(
@@ -74,7 +83,6 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
   const [collaboratorDepartmentIds, setCollaboratorDepartmentIds] = useState<string[]>(
     activityToEdit?.collaboratorDepartmentIds || []
   );
-  const [collabSearch, setCollabSearch] = useState('');
   const [externalLocation, setExternalLocation] = useState(activityToEdit?.externalLocation || '');
   const [virtualLink, setVirtualLink] = useState(activityToEdit?.virtualLink || '');
   const [description, setDescription] = useState(activityToEdit?.description || '');
@@ -183,19 +191,6 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
     [departments, currentDepartment?._id]
   );
 
-  const filteredCollaboratorDepts = useMemo(() => {
-    const q = collabSearch.trim().toLowerCase();
-    if (!q) return availableCollaboratorDepts;
-    return availableCollaboratorDepts.filter((d) => d.name.toLowerCase().includes(q));
-  }, [availableCollaboratorDepts, collabSearch]);
-
-  const selectedCollaboratorNames = useMemo(() => {
-    const nameMap = new Map(departments.map((d) => [d._id, d.name]));
-    return collaboratorDepartmentIds
-      .map((id) => nameMap.get(id))
-      .filter((n): n is string => Boolean(n));
-  }, [collaboratorDepartmentIds, departments]);
-
   const candidate = useMemo(
     () => ({
       _id: activityToEdit?._id,
@@ -211,7 +206,20 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
       spaces: selectedSpaces,
       jointGroupId: activityToEdit?.jointGroupId,
     }),
-    [activityToEdit?._id, activityToEdit?.jointGroupId, currentDepartment?._id, requestedDate, effectiveEndDate, normalizedRecurrence, timeSlot, startTime, endTime, allDay, spaceLabel, selectedSpaces]
+    [
+      activityToEdit?._id,
+      activityToEdit?.jointGroupId,
+      currentDepartment?._id,
+      requestedDate,
+      effectiveEndDate,
+      normalizedRecurrence,
+      timeSlot,
+      startTime,
+      endTime,
+      allDay,
+      spaceLabel,
+      selectedSpaces,
+    ]
   );
 
   const liveConflicts = useMemo(
@@ -321,7 +329,9 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
         {/* Control de Tope Presupuestario Anual */}
         <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
           <div className="flex items-center justify-between gap-gutter-sm">
-            <span className="font-label text-label-md text-light-on-surface-variant">Disponible para solicitar</span>
+            <span className="font-label text-label-md text-light-on-surface-variant">
+              Disponible para solicitar
+            </span>
             <span
               className={`font-mono text-title-md tabular-nums ${
                 hasBudgetCap && availableBefore < 0 ? 'text-light-error' : 'text-light-secondary'
@@ -336,7 +346,9 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
           </div>
           <div className="w-full h-2 rounded-full bg-light-surface-container-low overflow-hidden">
             <div
-              className={`h-full rounded-full transition-all ${exceedsBudget ? 'bg-light-error' : 'bg-violeta-check'}`}
+              className={`h-full rounded-full transition-all ${
+                exceedsBudget ? 'bg-light-error' : 'bg-violeta-check'
+              }`}
               style={{ width: `${usedPct}%` }}
             />
           </div>
@@ -347,206 +359,283 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
         </article>
 
         {isCollaboratorEdit && activityToEdit ? (
+          <CollaboratorActivityForm
+            activity={activityToEdit}
+            departmentName={currentDepartment.name}
+            allDay={allDay}
+            onChangeAllDay={setAllDay}
+            startTime={startTime}
+            onChangeStartTime={setStartTime}
+            endTime={endTime}
+            onChangeEndTime={setEndTime}
+            timeSlot={timeSlot}
+            invalidTimeRange={invalidTimeRange}
+            spaces={spaces}
+            selectedSpaces={selectedSpaces}
+            onToggleSpace={toggleSpace}
+            externalLocation={externalLocation}
+            onChangeExternalLocation={setExternalLocation}
+            virtualLink={virtualLink}
+            onChangeVirtualLink={setVirtualLink}
+            missingExternalLocation={missingExternalLocation}
+            candidate={candidate}
+            liveConflicts={liveConflicts}
+            description={description}
+            onChangeDescription={setDescription}
+            budgetStr={budgetStr}
+            onChangeBudgetStr={setBudgetStr}
+            hasBudgetCap={hasBudgetCap}
+            exceedsBudget={exceedsBudget}
+            projectedTotal={projectedTotal}
+            remainingAfter={remainingAfter}
+            submitting={submitting}
+            onSubmit={handleSubmit}
+            onCancel={onClose}
+          />
+        ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
-            <div className="flex items-start gap-gutter-sm p-3 rounded-md bg-light-secondary-container text-light-on-secondary-container">
-              <Icon name="groups" className="text-[20px] shrink-0 mt-0.5" />
-              <div className="flex flex-col gap-0.5">
-                <span className="font-label text-label-md">
-                  Actividad en conjunto · Organiza: {activityToEdit.organizerDepartmentName || 'Otro departamento'}
-                </span>
-                <p className="font-body text-body-sm">
-                  El título y las fechas son administrados por el organizador. Aquí puedes ajustar el horario, los espacios, el aporte y el presupuesto individual de {currentDepartment.name}.
-                </p>
-              </div>
-            </div>
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-md text-light-on-surface-variant">
+                Nombre de la actividad
+              </span>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Ej. Vigilia, Campamento, Jornada..."
+                required
+                className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+              />
+            </label>
 
-            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-2">
-              <h2 className="font-headline text-title-md text-light-on-surface">
-                {activityToEdit.title}
-              </h2>
-              <div className="flex flex-col gap-1.5 text-body-sm pt-1 border-t border-light-outline-variant/60">
-                <div>
-                  <span className="block font-label text-label-sm text-light-outline">Fechas</span>
-                  <span className="font-mono text-label-md text-light-on-surface">
-                    {formatDateRange(activityToEdit.requestedDate, activityToEdit.requestedEndDate)}
-                  </span>
-                </div>
-                {isRecurringActivity(activityToEdit.recurrence) && (
-                  <div>
-                    <span className="block font-label text-label-sm text-light-outline">Repetición</span>
-                    <span className="inline-flex items-center gap-1 font-label text-label-sm text-light-secondary">
-                      <Icon name="repeat" className="text-[14px]" />
-                      <span>{formatRecurrenceSummary(activityToEdit.recurrence)}</span>
-                    </span>
-                  </div>
+            {/* Prioridad Estratégica IASD 2026-2030 */}
+            <div className="flex flex-col gap-gutter-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-label text-label-md text-light-on-surface-variant">
+                  Prioridad estratégica (2026–2030)
+                </span>
+                {strategicPriorityIds.length === 0 && (
+                  <span className="font-label text-label-sm text-light-outline">Requerido</span>
                 )}
               </div>
+              {strategicPriorities.length === 0 ? (
+                <p className="font-body text-body-sm text-light-outline">
+                  No hay prioridades estratégicas cargadas en la base de datos.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 gap-gutter-sm">
+                  {strategicPriorities.map((prio) => {
+                    const selected = strategicPriorityIds.includes(prio.id);
+                    return (
+                      <button
+                        key={prio.id}
+                        type="button"
+                        onClick={() => togglePriority(prio.id)}
+                        aria-pressed={selected}
+                        style={{ backgroundColor: prio.color }}
+                        className={`relative overflow-hidden rounded-md p-3 text-left text-blanco-puro transition-all ${
+                          selected
+                            ? 'ring-2 ring-offset-1 ring-deep-obsidian shadow-md'
+                            : 'opacity-85 hover:opacity-100'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-1">
+                          <div className="min-w-0">
+                            <span className="font-headline text-label-md font-extrabold uppercase tracking-tight block leading-tight">
+                              {prio.name}
+                            </span>
+                            <span className="font-body text-label-sm opacity-90 uppercase tracking-wide block">
+                              {prio.motto}
+                            </span>
+                          </div>
+                          <PriorityShapeGraphic
+                            shape={prio.shape}
+                            className="w-5 h-5 text-blanco-puro/95 shrink-0"
+                          />
+                        </div>
+                        {selected && (
+                          <span className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-deep-obsidian/30 font-label text-label-sm">
+                            <Icon name="check" className="text-[13px]" />
+                            Seleccionada
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <span className="font-body text-body-sm text-light-outline">
+                Puedes elegir una o más prioridades.
+              </span>
             </div>
 
-            <div className="flex flex-col gap-gutter-xs">
-              <div className="flex items-center justify-between gap-2">
+            {/* Cuándo: Inicio, Fin, Horario y Recurrencia */}
+            <div className="flex flex-col gap-gutter-sm">
+              <div className="flex items-center justify-between">
                 <span className="font-label text-label-md text-light-on-surface-variant">
-                  Horario de {currentDepartment.name}
+                  Cuándo
                 </span>
-                <label className="inline-flex items-center gap-2 font-label text-label-sm text-light-on-surface-variant cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={allDay}
                     onChange={(e) => setAllDay(e.target.checked)}
                     className="rounded border-light-outline-variant text-light-secondary focus:ring-light-secondary"
                   />
-                  <span>Todo el día</span>
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    Todo el día
+                  </span>
                 </label>
               </div>
-              {!allDay && (
-                <div className="grid grid-cols-2 gap-gutter-sm">
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-sm text-light-outline">Inicio</span>
-                    <input
-                      type="time"
-                      value={startTime}
-                      onChange={(e) => setStartTime(e.target.value)}
-                      required={!allDay}
-                      aria-label="Hora inicio"
-                      className="w-full box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-sm text-light-outline">Fin</span>
-                    <input
-                      type="time"
-                      value={endTime}
-                      onChange={(e) => setEndTime(e.target.value)}
-                      required={!allDay}
-                      aria-label="Hora fin"
-                      className="w-full box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-                    />
-                  </label>
+
+              <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg divide-y divide-light-outline-variant overflow-hidden">
+                <div className="px-gutter-md py-2.5 flex items-center justify-between gap-2">
+                  <span className="font-label text-label-md text-light-on-surface-variant w-12 shrink-0">
+                    Inicio
+                  </span>
+                  <div className="flex-1 min-w-0 flex flex-wrap sm:flex-nowrap items-center justify-end gap-2">
+                    <div className="flex-1 min-w-[140px]">
+                      <DatePicker
+                        value={requestedDate}
+                        onChange={handleStartDateChange}
+                        ariaLabel="Fecha inicio"
+                      />
+                    </div>
+                    {!allDay && (
+                      <input
+                        type="time"
+                        value={startTime}
+                        onChange={(e) => setStartTime(e.target.value)}
+                        required={!allDay}
+                        aria-label="Hora inicio"
+                        className="w-[116px] shrink-0 box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                      />
+                    )}
+                  </div>
                 </div>
+
+                {!(hasRecurrence && allDay) && (
+                  <div className="px-gutter-md py-2.5 flex items-center justify-between gap-2">
+                    <span className="font-label text-label-md text-light-on-surface-variant w-12 shrink-0">
+                      Fin
+                    </span>
+                    <div className="flex-1 min-w-0 flex flex-wrap sm:flex-nowrap items-center justify-end gap-2">
+                      {!hasRecurrence && (
+                        <div className="flex-1 min-w-[140px]">
+                          <DatePicker
+                            value={requestedEndDate}
+                            onChange={(d) =>
+                              setRequestedEndDate(d < requestedDate ? requestedDate : d)
+                            }
+                            minDate={requestedDate}
+                            ariaLabel="Fecha fin"
+                          />
+                        </div>
+                      )}
+                      {!allDay && (
+                        <input
+                          type="time"
+                          value={endTime}
+                          onChange={(e) => setEndTime(e.target.value)}
+                          required={!allDay}
+                          aria-label="Hora fin"
+                          className="w-[116px] shrink-0 box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+                        />
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {durationDays > 1 && (
+                <p className="font-body text-body-sm text-light-secondary tabular-nums -mt-1">
+                  Duración: {durationDays} días · {formatDateRange(requestedDate, effectiveEndDate)}
+                </p>
               )}
+
               {invalidTimeRange ? (
-                <span className="font-body text-body-sm text-light-error">
+                <span className="font-body text-body-sm text-light-error -mt-1">
                   La hora de fin debe ser posterior a la hora de inicio.
                 </span>
               ) : (
-                <span className="font-body text-body-sm text-light-outline tabular-nums">
+                <span className="font-body text-body-sm text-light-outline tabular-nums -mt-1">
                   Horario seleccionado: {timeSlot}
                 </span>
               )}
+
+              <RecurrencePicker
+                value={recurrence}
+                startDate={requestedDate}
+                endDate={effectiveEndDate}
+                onChange={handleRecurrenceChange}
+              />
             </div>
 
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md text-light-on-surface-variant">
-                Espacios de {currentDepartment.name}
-              </span>
-              {spaces.length === 0 ? (
-                <p className="font-body text-body-sm text-light-outline">
-                  No hay espacios cargados en la base de datos.
-                </p>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {spaces.map((sp) => {
-                    const selected = selectedSpaces.includes(sp);
-                    return (
-                      <button
-                        key={sp}
-                        type="button"
-                        onClick={() => toggleSpace(sp)}
-                        aria-pressed={selected}
-                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full font-label text-label-sm border transition-colors ${
-                          selected
-                            ? 'bg-light-primary text-light-on-primary border-light-primary'
-                            : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant hover:border-light-secondary'
-                        }`}
-                      >
-                        <Icon name={selected ? 'check_circle' : 'add'} className="text-[15px]" />
-                        <span>{sp}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              {hasExternalSpace && (
-                <label className="flex flex-col gap-gutter-xs mt-1">
-                  <span className="font-label text-label-md text-light-on-surface-variant">
-                    Lugar del evento (externo)
-                  </span>
-                  <div className="relative flex items-center">
-                    <Icon name="location_on" className="text-light-outline text-[20px] absolute left-3 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={externalLocation}
-                      onChange={(e) => setExternalLocation(e.target.value)}
-                      placeholder="Ej. Parque Zonal, Campo Deportivo, Casa de familia..."
-                      required
-                      className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-                    />
-                  </div>
-                </label>
-              )}
-              {hasVirtualSpace && (
-                <label className="flex flex-col gap-gutter-xs mt-1">
-                  <span className="font-label text-label-md text-light-on-surface-variant">
-                    Enlace de la reunión virtual (opcional)
-                  </span>
-                  <div className="relative flex items-center">
-                    <Icon name="videocam" className="text-light-outline text-[20px] absolute left-3 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={virtualLink}
-                      onChange={(e) => setVirtualLink(e.target.value)}
-                      placeholder="Ej. https://meet.google.com/... o enlace de Zoom / Teams"
-                      className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-                    />
-                  </div>
-                </label>
-              )}
-            </div>
+            <ActivitySpacesPicker
+              label="Espacios requeridos"
+              spaces={spaces}
+              selectedSpaces={selectedSpaces}
+              onToggleSpace={toggleSpace}
+              externalLocation={externalLocation}
+              onChangeExternalLocation={setExternalLocation}
+              virtualLink={virtualLink}
+              onChangeVirtualLink={setVirtualLink}
+              showValidationHint
+            />
 
+            {/* Alerta de Conflicto en Vivo */}
             {liveConflicts.length > 0 && (
-              <div className="flex items-start gap-gutter-sm p-3 rounded-md bg-light-error-container text-light-on-error-container">
-                <Icon name="warning" className="text-[20px] shrink-0 mt-0.5" />
+              <div className="flex items-start gap-gutter-sm p-3 rounded-md bg-warning-container text-on-warning-container">
+                <Icon name="warning" className="text-[18px] shrink-0 mt-0.5" />
                 <div className="flex flex-col gap-0.5">
-                  <span className="font-label text-label-md">
-                    Conflicto de ambiente detectado
-                  </span>
+                  <span className="font-label text-label-md">Posible solapamiento de horario</span>
                   <p className="font-body text-body-sm">
-                    Se solapa con{' '}
                     {liveConflicts
                       .map((c) => {
                         const overlapDates = getConflictOverlapDates(candidate, c);
-                        const datesPart =
+                        const datesLabel =
                           overlapDates.length > 0
                             ? ` · ${formatConflictDatesSummary(overlapDates)}`
                             : '';
-                        return `${c.departmentName} (${getSharedConflictSpaces(candidate, c).join(', ')} · ${c.timeSlot}${datesPart})`;
+                        return `${c.departmentName} (${c.title} · ${getSharedConflictSpaces(candidate, c).join(', ')} · ${c.timeSlot}${datesLabel})`;
                       })
-                      .join('; ')}
-                    .
+                      .join('; ')}{' '}
+                    coincide con tu solicitud. Mayordomía podría ajustar las fechas antes de
+                    aprobar.
                   </p>
                 </div>
               </div>
             )}
 
+            {/* Actividad en conjunto (departamentos colaboradores) */}
+            <CollaboratorDepartmentsPicker
+              availableDepartments={availableCollaboratorDepts}
+              selectedIds={collaboratorDepartmentIds}
+              onToggle={toggleCollaborator}
+            />
+
             <label className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-md text-light-on-surface-variant">
-                Aporte / descripción de {currentDepartment.name}
+                Descripción y propósito
               </span>
               <textarea
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Detalla en qué participará o en qué invertirá su presupuesto tu departamento..."
+                placeholder="Describe el objetivo espiritual, público y necesidades logísticas..."
                 className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
               />
             </label>
 
             <label className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-md text-light-on-surface-variant">
-                Presupuesto individual de {currentDepartment.name} ({CURRENCY_SYMBOL})
+                Presupuesto solicitado ({CURRENCY_SYMBOL})
               </span>
               <div className="relative flex items-center">
-                <Icon name="payments" className="text-light-outline text-[20px] absolute left-3 pointer-events-none" />
+                <Icon
+                  name="payments"
+                  className="text-light-outline text-[20px] absolute left-3 pointer-events-none"
+                />
                 <input
                   type="number"
                   min="0"
@@ -556,7 +645,22 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
                   className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
                 />
               </div>
-              <span className={`font-body text-body-sm tabular-nums ${exceedsBudget ? 'text-light-error' : 'text-light-outline'}`}>
+              {collaboratorDepartmentIds.length > 0 && (
+                <span className="font-body text-body-sm text-light-secondary">
+                  Ingresa solo el presupuesto individual de {currentDepartment.name}.
+                </span>
+              )}
+              {isRecurring && generatedOccurrences.length > 0 && (
+                <span className="font-body text-body-sm text-light-secondary tabular-nums">
+                  Monto total para toda la actividad recurrente ({generatedOccurrences.length}{' '}
+                  {generatedOccurrences.length === 1 ? 'fecha' : 'fechas'}).
+                </span>
+              )}
+              <span
+                className={`font-body text-body-sm tabular-nums ${
+                  exceedsBudget ? 'text-light-error' : 'text-light-outline'
+                }`}
+              >
                 {!hasBudgetCap
                   ? `Total comprometido acumulado: ${formatCurrency(projectedTotal)} (sin tope asignado).`
                   : exceedsBudget
@@ -568,11 +672,24 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
             <div className="flex flex-col gap-gutter-sm pt-gutter-sm">
               <button
                 type="submit"
-                disabled={submitting || invalidTimeRange || selectedSpaces.length === 0 || missingExternalLocation}
+                disabled={
+                  submitting ||
+                  invalidTimeRange ||
+                  invalidRecurrence ||
+                  selectedSpaces.length === 0 ||
+                  missingExternalLocation ||
+                  strategicPriorityIds.length === 0
+                }
                 className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3.5 rounded-md bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors font-label text-label-lg disabled:opacity-50"
               >
-                <Icon name="save" className="text-[18px]" />
-                <span>{submitting ? 'Guardando...' : 'Guardar mi participación'}</span>
+                <Icon name={isEditing ? 'save' : 'send'} className="text-[18px]" />
+                <span>
+                  {submitting
+                    ? 'Guardando...'
+                    : isEditing
+                      ? UI_LABELS.saveChanges
+                      : UI_LABELS.sendProposal}
+                </span>
               </button>
 
               <button
@@ -584,408 +701,6 @@ export const ProposeActivityView: React.FC<ProposeActivityViewProps> = ({
               </button>
             </div>
           </form>
-        ) : (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
-          <label className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md text-light-on-surface-variant">Nombre de la actividad</span>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ej. Vigilia, Campamento, Jornada..."
-              required
-              className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-            />
-          </label>
-
-          {/* Prioridad Estratégica IASD 2026-2030 */}
-          <div className="flex flex-col gap-gutter-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-label text-label-md text-light-on-surface-variant">
-                Prioridad estratégica (2026–2030)
-              </span>
-              {strategicPriorityIds.length === 0 && (
-                <span className="font-label text-label-sm text-light-outline">Requerido</span>
-              )}
-            </div>
-            {strategicPriorities.length === 0 ? (
-              <p className="font-body text-body-sm text-light-outline">
-                No hay prioridades estratégicas cargadas en la base de datos.
-              </p>
-            ) : (
-              <div className="grid grid-cols-2 gap-gutter-sm">
-                {strategicPriorities.map((prio) => {
-                  const selected = strategicPriorityIds.includes(prio.id);
-                  return (
-                    <button
-                      key={prio.id}
-                      type="button"
-                      onClick={() => togglePriority(prio.id)}
-                      aria-pressed={selected}
-                      style={{ backgroundColor: prio.color }}
-                      className={`relative overflow-hidden rounded-md p-3 text-left text-blanco-puro transition-all ${
-                        selected
-                          ? 'ring-2 ring-offset-1 ring-deep-obsidian shadow-md'
-                          : 'opacity-85 hover:opacity-100'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-1">
-                        <div className="min-w-0">
-                          <span className="font-headline text-label-md font-extrabold uppercase tracking-tight block leading-tight">
-                            {prio.name}
-                          </span>
-                          <span className="font-body text-label-sm opacity-90 uppercase tracking-wide block">
-                            {prio.motto}
-                          </span>
-                        </div>
-                        <PriorityShapeGraphic shape={prio.shape} className="w-5 h-5 text-blanco-puro/95 shrink-0" />
-                      </div>
-                      {selected && (
-                        <span className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-deep-obsidian/30 font-label text-label-sm">
-                          <Icon name="check" className="text-[13px]" />
-                          Seleccionada
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            <span className="font-body text-body-sm text-light-outline">
-              Puedes elegir una o más prioridades.
-            </span>
-          </div>
-
-          {/* Cuándo: Inicio, Fin, Horario y Recurrencia */}
-          <div className="flex flex-col gap-gutter-sm">
-            <div className="flex items-center justify-between">
-              <span className="font-label text-label-md text-light-on-surface-variant">Cuándo</span>
-              <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={allDay}
-                  onChange={(e) => setAllDay(e.target.checked)}
-                  className="rounded border-light-outline-variant text-light-secondary focus:ring-light-secondary"
-                />
-                <span className="font-label text-label-sm text-light-on-surface-variant">Todo el día</span>
-              </label>
-            </div>
-
-            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg divide-y divide-light-outline-variant overflow-hidden">
-              <div className="px-gutter-md py-2.5 flex items-center justify-between gap-2">
-                <span className="font-label text-label-md text-light-on-surface-variant w-12 shrink-0">
-                  Inicio
-                </span>
-                <div className="flex-1 min-w-0 flex flex-wrap sm:flex-nowrap items-center justify-end gap-2">
-                  <div className="flex-1 min-w-[140px]">
-                    <DatePicker
-                      value={requestedDate}
-                      onChange={handleStartDateChange}
-                      ariaLabel="Fecha inicio"
-                    />
-                  </div>
-                  {!allDay && (
-                    <input
-                      type="time"
-                      value={startTime}
-                      onChange={(e) => setStartTime(e.target.value)}
-                      required={!allDay}
-                      aria-label="Hora inicio"
-                      className="w-[116px] shrink-0 box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-                    />
-                  )}
-                </div>
-              </div>
-
-              {!(hasRecurrence && allDay) && (
-                <div className="px-gutter-md py-2.5 flex items-center justify-between gap-2">
-                  <span className="font-label text-label-md text-light-on-surface-variant w-12 shrink-0">
-                    Fin
-                  </span>
-                  <div className="flex-1 min-w-0 flex flex-wrap sm:flex-nowrap items-center justify-end gap-2">
-                    {!hasRecurrence && (
-                      <div className="flex-1 min-w-[140px]">
-                        <DatePicker
-                          value={requestedEndDate}
-                          onChange={(d) => setRequestedEndDate(d < requestedDate ? requestedDate : d)}
-                          minDate={requestedDate}
-                          ariaLabel="Fecha fin"
-                        />
-                      </div>
-                    )}
-                    {!allDay && (
-                      <input
-                        type="time"
-                        value={endTime}
-                        onChange={(e) => setEndTime(e.target.value)}
-                        required={!allDay}
-                        aria-label="Hora fin"
-                        className="w-[116px] shrink-0 box-border rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-                      />
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {durationDays > 1 && (
-              <p className="font-body text-body-sm text-light-secondary tabular-nums -mt-1">
-                Duración: {durationDays} días · {formatDateRange(requestedDate, effectiveEndDate)}
-              </p>
-            )}
-
-            {invalidTimeRange ? (
-              <span className="font-body text-body-sm text-light-error -mt-1">
-                La hora de fin debe ser posterior a la hora de inicio.
-              </span>
-            ) : (
-              <span className="font-body text-body-sm text-light-outline tabular-nums -mt-1">
-                Horario seleccionado: {timeSlot}
-              </span>
-            )}
-
-            <RecurrencePicker
-              value={recurrence}
-              startDate={requestedDate}
-              endDate={effectiveEndDate}
-              onChange={handleRecurrenceChange}
-            />
-          </div>
-
-          <div className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md text-light-on-surface-variant">Espacios requeridos</span>
-            {spaces.length === 0 ? (
-              <p className="font-body text-body-sm text-light-outline">
-                No hay espacios cargados en la base de datos.
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {spaces.map((sp) => {
-                  const selected = selectedSpaces.includes(sp);
-                  return (
-                    <button
-                      key={sp}
-                      type="button"
-                      onClick={() => toggleSpace(sp)}
-                      aria-pressed={selected}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full font-label text-label-sm border transition-colors ${
-                        selected
-                          ? 'bg-light-primary text-light-on-primary border-light-primary'
-                          : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant hover:border-light-secondary'
-                      }`}
-                    >
-                      <Icon name={selected ? 'check_circle' : 'add'} className="text-[15px]" />
-                      <span>{sp}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {hasExternalSpace && (
-              <label className="flex flex-col gap-gutter-xs mt-1">
-                <span className="font-label text-label-md text-light-on-surface-variant">
-                  Lugar del evento (externo)
-                </span>
-                <div className="relative flex items-center">
-                  <Icon name="location_on" className="text-light-outline text-[20px] absolute left-3 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={externalLocation}
-                    onChange={(e) => setExternalLocation(e.target.value)}
-                    placeholder="Ej. Parque Zonal, Campo Deportivo, Casa de familia..."
-                    required
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-                  />
-                </div>
-              </label>
-            )}
-            {hasVirtualSpace && (
-              <label className="flex flex-col gap-gutter-xs mt-1">
-                <span className="font-label text-label-md text-light-on-surface-variant">
-                  Enlace de la reunión virtual (opcional)
-                </span>
-                <div className="relative flex items-center">
-                  <Icon name="videocam" className="text-light-outline text-[20px] absolute left-3 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={virtualLink}
-                    onChange={(e) => setVirtualLink(e.target.value)}
-                    placeholder="Ej. https://meet.google.com/... o enlace de Zoom / Teams"
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-                  />
-                </div>
-              </label>
-            )}
-            <span className={`font-body text-body-sm ${selectedSpaces.length === 0 ? 'text-light-error' : 'text-light-outline'}`}>
-              {selectedSpaces.length === 0
-                ? 'Selecciona al menos un espacio.'
-                : 'Puedes elegir uno o más espacios.'}
-            </span>
-          </div>
-
-          {/* Alerta de Conflicto en Vivo */}
-          {liveConflicts.length > 0 && (
-            <div className="flex items-start gap-gutter-sm p-3 rounded-md bg-warning-container text-on-warning-container">
-              <Icon name="warning" className="text-[18px] shrink-0 mt-0.5" />
-              <div className="flex flex-col gap-0.5">
-                <span className="font-label text-label-md">Posible solapamiento de horario</span>
-                <p className="font-body text-body-sm">
-                  {liveConflicts
-                    .map((c) => {
-                      const overlapDates = getConflictOverlapDates(candidate, c);
-                      const datesLabel =
-                        overlapDates.length > 0
-                          ? ` · ${formatConflictDatesSummary(overlapDates)}`
-                          : '';
-                      return `${c.departmentName} (${c.title} · ${getSharedConflictSpaces(candidate, c).join(', ')} · ${c.timeSlot}${datesLabel})`;
-                    })
-                    .join('; ')}{' '}
-                  coincide con tu solicitud. Mayordomía podría ajustar las fechas antes de aprobar.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* Actividad en conjunto (departamentos colaboradores) */}
-          {availableCollaboratorDepts.length > 0 && (
-            <div className="flex flex-col gap-gutter-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-label text-label-md text-light-on-surface-variant inline-flex items-center gap-1.5">
-                  <Icon name="groups" className="text-[18px] text-light-outline" />
-                  Actividad en conjunto (opcional)
-                </span>
-                {collaboratorDepartmentIds.length > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
-                    {collaboratorDepartmentIds.length} invitado(s)
-                  </span>
-                )}
-              </div>
-
-              {availableCollaboratorDepts.length > 6 && (
-                <div className="relative flex items-center">
-                  <Icon name="search" className="text-light-outline text-[18px] absolute left-3 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={collabSearch}
-                    onChange={(e) => setCollabSearch(e.target.value)}
-                    placeholder="Buscar departamento para invitar..."
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-9 pr-3 py-2 text-body-sm text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:outline-none"
-                  />
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-2">
-                {filteredCollaboratorDepts.map((dept) => {
-                  const selected = collaboratorDepartmentIds.includes(dept._id);
-                  return (
-                    <button
-                      key={dept._id}
-                      type="button"
-                      onClick={() => toggleCollaborator(dept._id)}
-                      aria-pressed={selected}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-label text-label-sm border transition-colors ${
-                        selected
-                          ? 'bg-light-secondary text-light-on-secondary border-light-secondary'
-                          : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant hover:border-light-secondary'
-                      }`}
-                    >
-                      <Icon name={selected ? 'check_circle' : 'person_add'} className="text-[15px]" />
-                      <span>{dept.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {collaboratorDepartmentIds.length > 0 ? (
-                <p className="font-body text-body-sm text-light-secondary">
-                  Invitados: {selectedCollaboratorNames.join(', ')}. Se creará una actividad vinculada en cada departamento invitado para que registren su propio presupuesto individual.
-                </p>
-              ) : (
-                <span className="font-body text-body-sm text-light-outline">
-                  Si participan otros departamentos, selecciónalos aquí.
-                </span>
-              )}
-            </div>
-          )}
-
-          <label className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md text-light-on-surface-variant">Descripción y propósito</span>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe el objetivo espiritual, público y necesidades logísticas..."
-              className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-3 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-            />
-          </label>
-
-          <label className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md text-light-on-surface-variant">
-              Presupuesto solicitado ({CURRENCY_SYMBOL})
-            </span>
-            <div className="relative flex items-center">
-              <Icon name="payments" className="text-light-outline text-[20px] absolute left-3 pointer-events-none" />
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={budgetStr}
-                onChange={(e) => setBudgetStr(e.target.value)}
-                className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-3 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
-              />
-            </div>
-            {collaboratorDepartmentIds.length > 0 && (
-              <span className="font-body text-body-sm text-light-secondary">
-                Ingresa solo el presupuesto individual de {currentDepartment.name}.
-              </span>
-            )}
-            {isRecurring && generatedOccurrences.length > 0 && (
-              <span className="font-body text-body-sm text-light-secondary tabular-nums">
-                Monto total para toda la actividad recurrente ({generatedOccurrences.length}{' '}
-                {generatedOccurrences.length === 1 ? 'fecha' : 'fechas'}).
-              </span>
-            )}
-            <span className={`font-body text-body-sm tabular-nums ${exceedsBudget ? 'text-light-error' : 'text-light-outline'}`}>
-              {!hasBudgetCap
-                ? `Total comprometido acumulado: ${formatCurrency(projectedTotal)} (sin tope asignado).`
-                : exceedsBudget
-                  ? `Supera el presupuesto máximo anual por ${formatCurrency(Math.abs(remainingAfter))}.`
-                  : `Tras esta solicitud quedarían ${formatCurrency(remainingAfter)} disponibles.`}
-            </span>
-          </label>
-
-          <div className="flex flex-col gap-gutter-sm pt-gutter-sm">
-            <button
-              type="submit"
-              disabled={
-                submitting ||
-                invalidTimeRange ||
-                invalidRecurrence ||
-                selectedSpaces.length === 0 ||
-                missingExternalLocation ||
-                strategicPriorityIds.length === 0
-              }
-              className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3.5 rounded-md bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors font-label text-label-lg disabled:opacity-50"
-            >
-              <Icon name={isEditing ? 'save' : 'send'} className="text-[18px]" />
-              <span>
-                {submitting
-                  ? 'Guardando...'
-                  : isEditing
-                    ? UI_LABELS.saveChanges
-                    : UI_LABELS.sendProposal}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full inline-flex items-center justify-center px-gutter-md py-3 rounded-md bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-lg"
-            >
-              {UI_LABELS.cancel}
-            </button>
-          </div>
-        </form>
         )}
       </main>
     </div>
