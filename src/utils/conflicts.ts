@@ -311,6 +311,11 @@ export function isTeamMemberPending(status: TeamMemberStatus): boolean {
   return status === 'Propuesto' || status === 'En Junta';
 }
 
+export function formatTeamRole(member: { roleTitle: string; roleDetail?: string }): string {
+  const detail = member.roleDetail?.trim();
+  return detail ? `${member.roleTitle} — ${detail}` : member.roleTitle;
+}
+
 /**
  * Normalizes a username to lowercase `nombre.apellido`,
  * preserving `ñ` while stripping other diacritics and special characters.

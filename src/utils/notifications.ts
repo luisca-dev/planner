@@ -1,4 +1,5 @@
 import type { AcquisitionDoc, ActivityDoc, TeamMemberDoc } from '../types/mia';
+import { formatTeamRole } from './conflicts';
 
 export interface MiaNotification {
   id: string;
@@ -95,7 +96,7 @@ export function buildDepartmentNotifications(
         tone: 'success',
         icon: 'how_to_reg',
         title: 'Miembro aprobado',
-        message: `${member.fullName} (${member.roleTitle}) fue aprobado(a).`,
+        message: `${member.fullName} (${formatTeamRole(member)}) fue aprobado(a).`,
         updatedAt: stamp,
       });
     } else if (member.status === 'Rechazado') {
@@ -107,7 +108,7 @@ export function buildDepartmentNotifications(
         tone: 'error',
         icon: 'person_off',
         title: 'Miembro rechazado',
-        message: `${member.fullName} (${member.roleTitle}) no fue aprobado(a).`,
+        message: `${member.fullName} (${formatTeamRole(member)}) no fue aprobado(a).`,
         updatedAt: stamp,
       });
     }

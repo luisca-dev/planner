@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMia } from '../../context/MiaContext';
-import { getInitials, isTeamMemberPending } from '../../utils/conflicts';
+import { formatTeamRole, getInitials, isTeamMemberPending } from '../../utils/conflicts';
 import { Icon } from '../../components/Icon';
 import { StatusIcon } from '../../components/StatusIcon';
 
@@ -353,7 +353,7 @@ export const MayordomiaTeamDesktop: React.FC = () => {
                           {member.profession || '—'}
                         </td>
                         <td className="py-3 px-3 text-light-on-surface font-medium">
-                          {member.roleTitle}
+                          {formatTeamRole(member)}
                         </td>
                         <td className="py-3 px-3">
                           <span

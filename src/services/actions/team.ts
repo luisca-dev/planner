@@ -8,11 +8,12 @@ import type {
 
 export interface TeamMemberFormInput {
   fullName: string;
-  dni: string;
-  phone: string;
-  address: string;
-  profession: string;
+  dni?: string;
+  phone?: string;
+  address?: string;
+  profession?: string;
   roleTitle: string;
+  roleDetail?: string;
 }
 
 export async function proposeTeamMemberDoc(
@@ -27,11 +28,12 @@ export async function proposeTeamMemberDoc(
     type: 'team_member',
     departmentId: currentDepartment._id,
     fullName: input.fullName.trim(),
-    dni: input.dni.trim(),
-    phone: input.phone.trim(),
-    address: input.address.trim(),
-    profession: input.profession.trim(),
+    dni: input.dni?.trim() || undefined,
+    phone: input.phone?.trim() || undefined,
+    address: input.address?.trim() || undefined,
+    profession: input.profession?.trim() || undefined,
     roleTitle: input.roleTitle.trim(),
+    roleDetail: input.roleDetail?.trim() || undefined,
     status: 'Propuesto',
     proposedBy: currentUser.username,
     createdAt: now,
@@ -50,11 +52,12 @@ export async function updateTeamMemberDoc(
   const updated: TeamMemberDoc = {
     ...existing,
     fullName: input.fullName.trim(),
-    dni: input.dni.trim(),
-    phone: input.phone.trim(),
-    address: input.address.trim(),
-    profession: input.profession.trim(),
+    dni: input.dni?.trim() || undefined,
+    phone: input.phone?.trim() || undefined,
+    address: input.address?.trim() || undefined,
+    profession: input.profession?.trim() || undefined,
     roleTitle: input.roleTitle.trim(),
+    roleDetail: input.roleDetail?.trim() || undefined,
     updatedAt: new Date().toISOString(),
   };
   const res = await db.put(updated);

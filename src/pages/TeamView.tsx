@@ -3,7 +3,7 @@ import { useMia } from '../context/MiaContext';
 import { useFocusHighlight } from '../hooks/useFocusHighlight';
 import { UI_LABELS } from '../constants/app';
 import type { TeamMemberDoc } from '../types/mia';
-import { getInitials, isTeamMemberPending, sanitizeDni } from '../utils/conflicts';
+import { formatTeamRole, getInitials, isTeamMemberPending, sanitizeDni } from '../utils/conflicts';
 import { Icon } from '../components/Icon';
 import { SectionHeader } from '../components/SectionHeader';
 import { FilterTabs } from '../components/FilterTabs';
@@ -36,6 +36,7 @@ export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce })
   const [address, setAddress] = useState('');
   const [profession, setProfession] = useState('');
   const [roleTitle, setRoleTitle] = useState('');
+  const [roleDetail, setRoleDetail] = useState('');
   const [saving, setSaving] = useState(false);
   const highlightedId = useFocusHighlight(
     focusMemberId,
@@ -54,6 +55,7 @@ export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce })
     setAddress('');
     setProfession('');
     setRoleTitle('');
+    setRoleDetail('');
     setIsModalOpen(true);
   };
 
@@ -65,6 +67,7 @@ export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce })
     setAddress(member.address || '');
     setProfession(member.profession || '');
     setRoleTitle(member.roleTitle || '');
+    setRoleDetail(member.roleDetail || '');
     setIsModalOpen(true);
   };
 
@@ -88,17 +91,14 @@ export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce })
     e.preventDefault();
     if (
       !fullName.trim() ||
-      dni.length !== 8 ||
-      !phone.trim() ||
-      !address.trim() ||
-      !profession.trim() ||
-      !roleTitle.trim()
+      !roleTitle.trim() ||
+      (dni.length > 0 && dni.length !== 8)
     ) {
       return;
     }
     setSaving(true);
     try {
-      const payload = { fullName, dni, phone, address, profession, roleTitle };
+      const payload = { fullName, dni, phone, address, profession, roleTitle, roleDetail };
       if (editingMember) {
         await updateTeamMember(editingMember._id, payload);
       } else {
@@ -110,6 +110,7 @@ export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce })
       setAddress('');
       setProfession('');
       setRoleTitle('');
+      setRoleDetail('');
       closeModal();
     } finally {
       setSaving(false);
@@ -192,7 +193,7 @@ export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce })
                     <StatusIcon icon={statusStyle.icon} badgeClass={statusStyle.cls} label={statusLabel} />
                     {member.fullName}
                   </h2>
-                  <p className="font-body text-body-sm text-light-on-surface-variant truncate">{member.roleTitle}</p>
+                  <p className="font-body text-body-sm text-light-on-surface-variant truncate">{formatTeamRole(member)}</p>
                   {(member.dni || member.phone) && (
                     <p className="font-mono text-mono-sm text-light-outline tabular-nums truncate">
                       {[member.dni ? `DNI: ${member.dni}` : '', member.phone ? `Cel: ${member.phone}` : '']
@@ -247,46 +248,56 @@ export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce })
           </label>
 
           <label className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md text-light-on-surface-variant">Número de DNI</span>
-            <DniInput value={dni} onChange={setDni} />
+            <span className="font-label text-label-md text-light-on-surface-variant">
+              Número de DNI (opcional)
+            </span>
+            <DniInput
+              value={dni}
+              onChange={setDni}
+              required={false}
+              enforceExactLength={dni.length > 0}
+            />
             <span className="font-body text-body-sm text-light-outline">
-              Requerido para ubicar al hermano en Secretaría y Tesorería.
+              Opcional al proponer; puedes completarlo luego para ubicar al hermano en Secretaría y Tesorería.
             </span>
           </label>
 
           <label className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md text-light-on-surface-variant">Número de celular</span>
+            <span className="font-label text-label-md text-light-on-surface-variant">
+              Número de celular (opcional)
+            </span>
             <input
               type="tel"
               inputMode="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="Ej. 987654321"
-              required
               className="w-full rounded-md border border-light-outline-variant px-3 py-2.5 font-mono text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
             />
           </label>
 
           <label className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md text-light-on-surface-variant">Dirección</span>
+            <span className="font-label text-label-md text-light-on-surface-variant">
+              Dirección (opcional)
+            </span>
             <input
               type="text"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               placeholder="Ej. Av. Larco 420, Trujillo"
-              required
               className="w-full rounded-md border border-light-outline-variant px-3 py-2.5 text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
             />
           </label>
 
           <label className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md text-light-on-surface-variant">Profesión</span>
+            <span className="font-label text-label-md text-light-on-surface-variant">
+              Profesión (opcional)
+            </span>
             <input
               type="text"
               value={profession}
               onChange={(e) => setProfession(e.target.value)}
               placeholder="Ej. Docente, Ingeniero, Contador..."
-              required
               className="w-full rounded-md border border-light-outline-variant px-3 py-2.5 text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
             />
           </label>
@@ -312,6 +323,19 @@ export const TeamView: React.FC<TeamViewProps> = ({ focusMemberId, focusNonce })
                 </option>
               ))}
             </select>
+          </label>
+
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-light-on-surface-variant">
+              Detalle o especialidad del cargo (opcional)
+            </span>
+            <input
+              type="text"
+              value={roleDetail}
+              onChange={(e) => setRoleDetail(e.target.value)}
+              placeholder="Ej. Escuela Sabática Joven, Nuevo Tiempo, Clase de Cuna..."
+              className="w-full rounded-md border border-light-outline-variant px-3 py-2.5 text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary/20 focus:outline-none"
+            />
           </label>
 
           <button

@@ -135,6 +135,7 @@ export interface TeamMemberDoc extends BaseDoc {
   address?: string;
   profession?: string;
   roleTitle: string;
+  roleDetail?: string;
   status: TeamMemberStatus;
   approvalVote?: string;
   mayordomiaNote?: string;
