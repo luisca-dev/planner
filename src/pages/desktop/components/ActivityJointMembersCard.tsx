@@ -52,7 +52,6 @@ export const ActivityJointMembersCard: React.FC<ActivityJointMembersCardProps> =
     return allActivities
       .filter((a) => {
         if (a._id === activity._id) return false;
-        if (a.status === 'Cancelada') return false;
         if (a.jointGroupId) return false;
         if (groupDeptIds.has(a.departmentId)) return false;
         if (q) {
@@ -65,6 +64,9 @@ export const ActivityJointMembersCard: React.FC<ActivityJointMembersCardProps> =
         const sameA = getEffectiveDate(a) === effectiveDate ? 0 : 1;
         const sameB = getEffectiveDate(b) === effectiveDate ? 0 : 1;
         if (sameA !== sameB) return sameA - sameB;
+        const cancA = a.status === 'Cancelada' ? 1 : 0;
+        const cancB = b.status === 'Cancelada' ? 1 : 0;
+        if (cancA !== cancB) return cancA - cancB;
         return getEffectiveDate(a).localeCompare(getEffectiveDate(b));
       })
       .slice(0, 12);
@@ -203,21 +205,35 @@ export const ActivityJointMembersCard: React.FC<ActivityJointMembersCardProps> =
                 {candidates.map((cand) => {
                   const candDate = getEffectiveDate(cand);
                   const isSameDate = candDate === effectiveDate;
+                  const isCancelled = cand.status === 'Cancelada';
                   return (
                     <button
                       key={cand._id}
                       type="button"
                       disabled={linkingId === cand._id}
                       onClick={() => handleLink(cand._id)}
+                      title={
+                        isCancelled
+                          ? 'Reactivar esta actividad como Propuesta y asociarla'
+                          : 'Asociar esta actividad'
+                      }
                       className="w-full text-left px-2.5 py-1.5 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest hover:border-light-secondary hover:bg-light-secondary-container/20 flex items-center justify-between gap-2 disabled:opacity-50 transition-colors"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="font-label text-label-sm text-light-on-surface truncate">
-                          {cand.departmentName} — {cand.title}
-                        </p>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p className="font-label text-label-sm text-light-on-surface truncate">
+                            {cand.departmentName} — {cand.title}
+                          </p>
+                          {isCancelled && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-[9px] shrink-0">
+                              Cancelada
+                            </span>
+                          )}
+                        </div>
                         <p className="font-mono text-[10px] text-light-outline tabular-nums">
                           {formatDisplayDate(candDate)} · {cand.timeSlot}
                           {isSameDate ? ' · Misma fecha' : ''}
+                          {isCancelled ? ' · Se reactivará' : ''}
                         </p>
                       </div>
                       <Icon name="link" className="text-[16px] text-light-secondary shrink-0" />
@@ -241,7 +257,7 @@ export const ActivityJointMembersCard: React.FC<ActivityJointMembersCardProps> =
         title="Desvincular ministerio"
         message={
           unlinkTarget
-            ? `¿Deseas desvincular a ${unlinkTarget.departmentName} de esta actividad en conjunto? Su actividad quedará como independiente conservando su presupuesto, horario y espacios.`
+            ? `¿Deseas desvincular a ${unlinkTarget.departmentName} de esta actividad en conjunto? Su actividad quedará marcada como Cancelada (podrás reactivarla o volver a vincularla luego).`
             : ''
         }
         confirmText="Sí, desvincular"

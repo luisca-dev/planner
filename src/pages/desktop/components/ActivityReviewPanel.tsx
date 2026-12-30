@@ -491,6 +491,18 @@ export const ActivityReviewPanel: React.FC<ActivityReviewPanelProps> = ({
         </label>
 
         <div className="flex flex-col gap-2 pt-1">
+          {activity.status === 'Cancelada' && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleDecision('Propuesta')}
+              className="w-full py-2.5 px-4 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-50 transition-opacity"
+            >
+              <Icon name="restore" className="text-[18px]" />
+              <span>{saving ? 'Reactivando...' : 'Reactivar como Propuesta'}</span>
+            </button>
+          )}
+
           <button
             type="button"
             disabled={saving}

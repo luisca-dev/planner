@@ -607,6 +607,8 @@ export async function unlinkJointActivityMemberDoc(
   const now = new Date().toISOString();
   const unlinkedMember: ActivityDoc = {
     ...member,
+    status: 'Cancelada',
+    mayordomiaNote: 'Desvinculado de la actividad en conjunto',
     jointGroupId: undefined,
     jointRole: undefined,
     parentActivityId: undefined,
@@ -658,7 +660,7 @@ export async function unlinkJointActivityMemberDoc(
   const results = await db.bulkDocs(docsToWrite);
   return {
     docs: attachBulkRevs(docsToWrite, results),
-    toastMessage: `${member.departmentName} desvinculado como actividad independiente`,
+    toastMessage: `${member.departmentName} desvinculado y marcado como Cancelada`,
   };
 }
 
@@ -685,15 +687,13 @@ export async function linkJointActivityDoc(
   if (target.departmentId === organizer.departmentId) {
     throw new Error('Solo puedes asociar actividades de otro departamento.');
   }
-  if (target.status === 'Cancelada') {
-    throw new Error('No puedes asociar una actividad cancelada.');
-  }
   if (target.jointGroupId) {
     throw new Error('Esa actividad ya forma parte de otro evento en conjunto.');
   }
 
   const now = new Date().toISOString();
   const groupId = organizer.jointGroupId || organizer._id;
+  const wasCancelled = target.status === 'Cancelada';
   const nextCollabIds = Array.from(
     new Set([...(organizer.collaboratorDepartmentIds || []), target.departmentId])
   );
@@ -708,6 +708,11 @@ export async function linkJointActivityDoc(
 
   const updatedTarget: ActivityDoc = {
     ...target,
+    status: wasCancelled ? 'Propuesta' : target.status,
+    mayordomiaNote:
+      wasCancelled && target.mayordomiaNote === 'Desvinculado de la actividad en conjunto'
+        ? undefined
+        : target.mayordomiaNote,
     jointGroupId: groupId,
     jointRole: 'collaborator',
     parentActivityId: organizer._id,
@@ -720,7 +725,9 @@ export async function linkJointActivityDoc(
   const results = await db.bulkDocs(docsToWrite);
   return {
     docs: attachBulkRevs(docsToWrite, results),
-    toastMessage: `${target.departmentName} asociado a la actividad en conjunto`,
+    toastMessage: wasCancelled
+      ? `${target.departmentName} reactivado y asociado a la actividad en conjunto`
+      : `${target.departmentName} asociado a la actividad en conjunto`,
   };
 }
 
