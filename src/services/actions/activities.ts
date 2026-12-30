@@ -34,6 +34,12 @@ export interface ActivityReviewInput {
   mayordomiaNote?: string;
 }
 
+export interface ActivitySpacesInput {
+  spaces: string[];
+  externalLocation?: string;
+  virtualLink?: string;
+}
+
 export interface ActivityMutationResult {
   docs: ActivityDoc[];
   toastMessage: string;
@@ -504,6 +510,217 @@ export async function reviewActivityDoc(
   return {
     docs: [{ ...updated, _rev: res.rev }],
     toastMessage,
+  };
+}
+
+export async function updateActivitySpacesDoc(
+  db: PouchDB.Database,
+  activityId: string,
+  input: ActivitySpacesInput
+): Promise<ActivityMutationResult> {
+  const existing = await db.get<ActivityDoc>(activityId);
+  const trimmedExternalLocation = input.spaces.includes(EXTERNAL_SPACE)
+    ? input.externalLocation?.trim() || undefined
+    : undefined;
+  const trimmedVirtualLink = input.spaces.includes(VIRTUAL_SPACE)
+    ? input.virtualLink?.trim() || undefined
+    : undefined;
+
+  const updated: ActivityDoc = {
+    ...existing,
+    spaces: input.spaces,
+    space: formatSpacesLabel(input.spaces, trimmedExternalLocation, trimmedVirtualLink),
+    externalLocation: trimmedExternalLocation,
+    virtualLink: trimmedVirtualLink,
+    updatedAt: new Date().toISOString(),
+  };
+  const res = await db.put(updated);
+  return {
+    docs: [{ ...updated, _rev: res.rev }],
+    toastMessage: 'Ambientes actualizados',
+  };
+}
+
+export async function updateActivityRecurrenceDoc(
+  db: PouchDB.Database,
+  activityId: string,
+  recurrence: ActivityRecurrence | undefined
+): Promise<ActivityMutationResult> {
+  const existing = await db.get<ActivityDoc>(activityId);
+  const now = new Date().toISOString();
+  const nextRecurrence =
+    recurrence && recurrence.frequency !== 'none' && recurrence.untilDate
+      ? recurrence
+      : undefined;
+
+  const updated: ActivityDoc = {
+    ...existing,
+    recurrence: nextRecurrence,
+    ...(nextRecurrence ? { requestedEndDate: undefined, approvedEndDate: undefined } : {}),
+    updatedAt: now,
+  };
+  const toastMessage = nextRecurrence ? 'Frecuencia actualizada' : 'Repetición eliminada';
+
+  if (existing.jointRole === 'organizer' && existing.jointGroupId) {
+    const allResult = await db.allDocs({ include_docs: true });
+    const docsToWrite: ActivityDoc[] = [updated];
+    for (const row of allResult.rows) {
+      const doc = row.doc as unknown as ActivityDoc | undefined;
+      if (
+        doc &&
+        doc.type === 'activity' &&
+        doc.jointGroupId === existing.jointGroupId &&
+        doc._id !== existing._id &&
+        doc.status !== 'Cancelada'
+      ) {
+        docsToWrite.push({
+          ...doc,
+          recurrence: nextRecurrence,
+          ...(nextRecurrence ? { requestedEndDate: undefined, approvedEndDate: undefined } : {}),
+          updatedAt: now,
+        });
+      }
+    }
+    const results = await db.bulkDocs(docsToWrite);
+    return {
+      docs: attachBulkRevs(docsToWrite, results),
+      toastMessage,
+    };
+  }
+
+  const res = await db.put(updated);
+  return {
+    docs: [{ ...updated, _rev: res.rev }],
+    toastMessage,
+  };
+}
+
+export async function unlinkJointActivityMemberDoc(
+  db: PouchDB.Database,
+  memberActivityId: string
+): Promise<ActivityMutationResult> {
+  const member = await db.get<ActivityDoc>(memberActivityId);
+  if (member.jointRole !== 'collaborator' || !member.jointGroupId) {
+    return { docs: [member], toastMessage: 'Solo se pueden desvincular colaboradores' };
+  }
+
+  const now = new Date().toISOString();
+  const unlinkedMember: ActivityDoc = {
+    ...member,
+    jointGroupId: undefined,
+    jointRole: undefined,
+    parentActivityId: undefined,
+    organizerDepartmentId: undefined,
+    organizerDepartmentName: undefined,
+    updatedAt: now,
+  };
+
+  const allResult = await db.allDocs({ include_docs: true });
+  const groupPeers = allResult.rows
+    .map((r) => r.doc as unknown as ActivityDoc | undefined)
+    .filter(
+      (d): d is ActivityDoc =>
+        Boolean(
+          d &&
+            d.type === 'activity' &&
+            d.jointGroupId === member.jointGroupId &&
+            d._id !== member._id
+        )
+    );
+
+  const docsToWrite: ActivityDoc[] = [unlinkedMember];
+  const remainingActiveCollabs = groupPeers.filter(
+    (d) => d.jointRole === 'collaborator' && d.status !== 'Cancelada'
+  );
+  const organizer = groupPeers.find((d) => d.jointRole === 'organizer');
+
+  if (organizer) {
+    const nextCollabIds = (organizer.collaboratorDepartmentIds || []).filter(
+      (id) => id !== member.departmentId
+    );
+    if (remainingActiveCollabs.length === 0 && nextCollabIds.length === 0) {
+      docsToWrite.push({
+        ...organizer,
+        jointGroupId: undefined,
+        jointRole: undefined,
+        collaboratorDepartmentIds: undefined,
+        updatedAt: now,
+      });
+    } else {
+      docsToWrite.push({
+        ...organizer,
+        collaboratorDepartmentIds: nextCollabIds,
+        updatedAt: now,
+      });
+    }
+  }
+
+  const results = await db.bulkDocs(docsToWrite);
+  return {
+    docs: attachBulkRevs(docsToWrite, results),
+    toastMessage: `${member.departmentName} desvinculado como actividad independiente`,
+  };
+}
+
+export async function linkJointActivityDoc(
+  db: PouchDB.Database,
+  baseActivityId: string,
+  targetActivityId: string
+): Promise<ActivityMutationResult> {
+  const base = await db.get<ActivityDoc>(baseActivityId);
+  const target = await db.get<ActivityDoc>(targetActivityId);
+
+  let organizer = base;
+  if (base.jointRole === 'collaborator' && base.parentActivityId) {
+    try {
+      organizer = await db.get<ActivityDoc>(base.parentActivityId);
+    } catch {
+      organizer = base;
+    }
+  }
+
+  if (target._id === organizer._id) {
+    throw new Error('No puedes asociar una actividad consigo misma.');
+  }
+  if (target.departmentId === organizer.departmentId) {
+    throw new Error('Solo puedes asociar actividades de otro departamento.');
+  }
+  if (target.status === 'Cancelada') {
+    throw new Error('No puedes asociar una actividad cancelada.');
+  }
+  if (target.jointGroupId) {
+    throw new Error('Esa actividad ya forma parte de otro evento en conjunto.');
+  }
+
+  const now = new Date().toISOString();
+  const groupId = organizer.jointGroupId || organizer._id;
+  const nextCollabIds = Array.from(
+    new Set([...(organizer.collaboratorDepartmentIds || []), target.departmentId])
+  );
+
+  const updatedOrganizer: ActivityDoc = {
+    ...organizer,
+    jointGroupId: groupId,
+    jointRole: 'organizer',
+    collaboratorDepartmentIds: nextCollabIds,
+    updatedAt: now,
+  };
+
+  const updatedTarget: ActivityDoc = {
+    ...target,
+    jointGroupId: groupId,
+    jointRole: 'collaborator',
+    parentActivityId: organizer._id,
+    organizerDepartmentId: organizer.departmentId,
+    organizerDepartmentName: organizer.departmentName,
+    updatedAt: now,
+  };
+
+  const docsToWrite = [updatedOrganizer, updatedTarget];
+  const results = await db.bulkDocs(docsToWrite);
+  return {
+    docs: attachBulkRevs(docsToWrite, results),
+    toastMessage: `${target.departmentName} asociado a la actividad en conjunto`,
   };
 }
 

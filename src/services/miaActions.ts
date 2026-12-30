@@ -1,4 +1,5 @@
 import type {
+  ActivityRecurrence,
   DepartmentDoc,
   InventoryItemDoc,
   TeamMemberStatus,
@@ -8,12 +9,17 @@ import type {
 import { completeUserProfileDoc, type UserProfileInput } from './actions/users';
 import {
   cancelActivityDoc,
+  linkJointActivityDoc,
   proposeActivityDoc,
   reviewActivityDoc,
   toggleActivityExcludedDateDoc,
+  unlinkJointActivityMemberDoc,
   updateActivityDoc,
+  updateActivityRecurrenceDoc,
+  updateActivitySpacesDoc,
   type ActivityFormInput,
   type ActivityReviewInput,
+  type ActivitySpacesInput,
 } from './actions/activities';
 import {
   proposeTeamMemberDoc,
@@ -44,6 +50,7 @@ export type {
   UserProfileInput,
   ActivityFormInput,
   ActivityReviewInput,
+  ActivitySpacesInput,
   TeamMemberFormInput,
   AcquisitionFormInput,
   AcquisitionReviewInput,
@@ -125,6 +132,46 @@ export function createMiaActions({
       const { docs, toastMessage } = await toggleActivityExcludedDateDoc(db, activityId, isoDate);
       applyLocalDocs(docs as unknown as Array<Record<string, unknown>>);
       showToast(toastMessage, 'success');
+    },
+
+    updateActivitySpaces: async (activityId: string, input: ActivitySpacesInput) => {
+      if (!db) return;
+      const { docs, toastMessage } = await updateActivitySpacesDoc(db, activityId, input);
+      applyLocalDocs(docs as unknown as Array<Record<string, unknown>>);
+      showToast(toastMessage, 'success');
+    },
+
+    updateActivityRecurrence: async (
+      activityId: string,
+      recurrence: ActivityRecurrence | undefined
+    ) => {
+      if (!db) return;
+      const { docs, toastMessage } = await updateActivityRecurrenceDoc(db, activityId, recurrence);
+      applyLocalDocs(docs as unknown as Array<Record<string, unknown>>);
+      showToast(toastMessage, 'success');
+    },
+
+    unlinkJointActivityMember: async (memberActivityId: string) => {
+      if (!db) return;
+      const { docs, toastMessage } = await unlinkJointActivityMemberDoc(db, memberActivityId);
+      applyLocalDocs(docs as unknown as Array<Record<string, unknown>>);
+      showToast(toastMessage, 'success');
+    },
+
+    linkJointActivity: async (baseActivityId: string, targetActivityId: string) => {
+      if (!db) return;
+      try {
+        const { docs, toastMessage } = await linkJointActivityDoc(
+          db,
+          baseActivityId,
+          targetActivityId
+        );
+        applyLocalDocs(docs as unknown as Array<Record<string, unknown>>);
+        showToast(toastMessage, 'success');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'No se pudo asociar la actividad', 'error');
+        throw err;
+      }
     },
 
     proposeTeamMember: async (input: TeamMemberFormInput) => {

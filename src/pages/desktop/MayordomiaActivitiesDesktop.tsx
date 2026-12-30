@@ -62,6 +62,10 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
     strategicPriorities,
     reviewActivity,
     toggleActivityExcludedDate,
+    updateActivitySpaces,
+    updateActivityRecurrence,
+    unlinkJointActivityMember,
+    linkJointActivity,
   } = useMia();
 
   const [deptFilter, setDeptFilter] = useState<string>('all');
@@ -737,6 +741,7 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
           activity={selectedActivity}
           activities={activities}
           deptById={deptById}
+          spaces={spaces}
           strategicPriorities={strategicPriorities}
           viewMonthStart={monthStart}
           viewMonthEnd={monthEnd}
@@ -744,6 +749,10 @@ export const MayordomiaActivitiesDesktop: React.FC<MayordomiaActivitiesDesktopPr
           selectedOccurrenceDate={selectedOccurrenceDate}
           onReview={reviewActivity}
           onToggleExcludedDate={toggleActivityExcludedDate}
+          onUpdateSpaces={updateActivitySpaces}
+          onUpdateRecurrence={updateActivityRecurrence}
+          onUnlinkJointMember={unlinkJointActivityMember}
+          onLinkJointActivity={linkJointActivity}
           onSelectActivity={(id) => {
             setSelectedId(id);
             setSelectedOccurrenceDate(null);

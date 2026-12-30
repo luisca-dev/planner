@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ACTIVITY_STATUS_META } from '../../../constants/db';
+import { ACTIVITY_STATUS_META, EXTERNAL_SPACE } from '../../../constants/db';
 import { CURRENCY_SYMBOL } from '../../../constants/app';
-import type { ActivityReviewInput } from '../../../services/miaActions';
+import type { ActivityReviewInput, ActivitySpacesInput } from '../../../services/miaActions';
 import type {
   ActivityDoc,
+  ActivityRecurrence,
   ActivityStatus,
   DepartmentDoc,
   StrategicPriority,
@@ -16,6 +17,7 @@ import {
 import { Icon } from '../../../components/Icon';
 import { DatePicker } from '../../../components/DatePicker';
 import { PriorityBadge } from '../../../components/PriorityBadge';
+import { ActivitySpacesPicker } from '../../activities/ActivitySpacesPicker';
 import { MinistryBudgetCard, type MinistryBudgetInfo } from './MinistryBudgetCard';
 import { ActivityOccurrencesCard } from './ActivityOccurrencesCard';
 import { ActivityJointMembersCard } from './ActivityJointMembersCard';
@@ -25,6 +27,7 @@ interface ActivityReviewPanelProps {
   activity: ActivityDoc;
   activities: ActivityDoc[];
   deptById: Map<string, DepartmentDoc>;
+  spaces: string[];
   strategicPriorities: StrategicPriority[];
   viewMonthStart?: string;
   viewMonthEnd?: string;
@@ -32,6 +35,13 @@ interface ActivityReviewPanelProps {
   selectedOccurrenceDate?: string | null;
   onReview: (activityId: string, input: ActivityReviewInput) => Promise<void>;
   onToggleExcludedDate?: (activityId: string, isoDate: string) => Promise<void>;
+  onUpdateSpaces?: (activityId: string, input: ActivitySpacesInput) => Promise<void>;
+  onUpdateRecurrence?: (
+    activityId: string,
+    recurrence: ActivityRecurrence | undefined
+  ) => Promise<void>;
+  onUnlinkJointMember?: (memberActivityId: string) => Promise<void>;
+  onLinkJointActivity?: (baseActivityId: string, targetActivityId: string) => Promise<void>;
   onSelectActivity?: (activityId: string) => void;
   onClose: () => void;
 }
@@ -40,6 +50,7 @@ export const ActivityReviewPanel: React.FC<ActivityReviewPanelProps> = ({
   activity,
   activities,
   deptById,
+  spaces,
   strategicPriorities,
   viewMonthStart,
   viewMonthEnd,
@@ -47,6 +58,10 @@ export const ActivityReviewPanel: React.FC<ActivityReviewPanelProps> = ({
   selectedOccurrenceDate,
   onReview,
   onToggleExcludedDate,
+  onUpdateSpaces,
+  onUpdateRecurrence,
+  onUnlinkJointMember,
+  onLinkJointActivity,
   onSelectActivity,
   onClose,
 }) => {
@@ -57,7 +72,25 @@ export const ActivityReviewPanel: React.FC<ActivityReviewPanelProps> = ({
   const [voteError, setVoteError] = useState(false);
   const [mayordomiaNote, setMayordomiaNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [isEditingSpaces, setIsEditingSpaces] = useState(false);
+  const [draftSpaces, setDraftSpaces] = useState<string[]>([]);
+  const [draftExternalLocation, setDraftExternalLocation] = useState('');
+  const [draftVirtualLink, setDraftVirtualLink] = useState('');
+  const [savingSpaces, setSavingSpaces] = useState(false);
   const loadedActivityIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setIsEditingSpaces(false);
+    setDraftSpaces(
+      activity.spaces && activity.spaces.length > 0
+        ? activity.spaces
+        : activity.space
+          ? activity.space.split(',').map((s) => s.trim()).filter(Boolean)
+          : []
+    );
+    setDraftExternalLocation(activity.externalLocation || '');
+    setDraftVirtualLink(activity.virtualLink || '');
+  }, [activity._id, activity.space, activity.spaces, activity.externalLocation, activity.virtualLink]);
 
   useEffect(() => {
     if (loadedActivityIdRef.current === activity._id) {
@@ -73,8 +106,8 @@ export const ActivityReviewPanel: React.FC<ActivityReviewPanelProps> = ({
     setMayordomiaNote(activity.mayordomiaNote || '');
   }, [activity]);
 
-  const liveConflicts = useMemo(() => {
-    const candidate = {
+  const effectiveCandidate = useMemo(
+    () => ({
       ...activity,
       status: 'Aprobada' as const,
       approvedDate: approvedDate || activity.requestedDate,
@@ -82,9 +115,45 @@ export const ActivityReviewPanel: React.FC<ActivityReviewPanelProps> = ({
         approvedEndDate && approvedEndDate > (approvedDate || activity.requestedDate)
           ? approvedEndDate
           : undefined,
-    };
-    return findActivityConflicts(candidate, activities);
-  }, [activity, approvedDate, approvedEndDate, activities]);
+      ...(isEditingSpaces
+        ? {
+            spaces: draftSpaces,
+            space: draftSpaces.join(', '),
+          }
+        : {}),
+    }),
+    [activity, approvedDate, approvedEndDate, isEditingSpaces, draftSpaces]
+  );
+
+  const liveConflicts = useMemo(
+    () => findActivityConflicts(effectiveCandidate, activities),
+    [effectiveCandidate, activities]
+  );
+
+  const missingDraftExternal =
+    draftSpaces.includes(EXTERNAL_SPACE) && !draftExternalLocation.trim();
+  const canSaveSpaces = draftSpaces.length > 0 && !missingDraftExternal;
+
+  const toggleDraftSpace = (sp: string) => {
+    setDraftSpaces((prev) =>
+      prev.includes(sp) ? prev.filter((item) => item !== sp) : [...prev, sp]
+    );
+  };
+
+  const handleSaveSpaces = async () => {
+    if (!onUpdateSpaces || !canSaveSpaces) return;
+    setSavingSpaces(true);
+    try {
+      await onUpdateSpaces(activity._id, {
+        spaces: draftSpaces,
+        externalLocation: draftExternalLocation,
+        virtualLink: draftVirtualLink,
+      });
+      setIsEditingSpaces(false);
+    } finally {
+      setSavingSpaces(false);
+    }
+  };
 
   const liveBudgetInfo = useMemo<MinistryBudgetInfo>(() => {
     const dept = deptById.get(activity.departmentId);
@@ -243,7 +312,18 @@ export const ActivityReviewPanel: React.FC<ActivityReviewPanelProps> = ({
             </span>
           </div>
           <div className="bg-light-surface-container-low rounded-md p-2.5">
-            <span className="block font-label text-label-sm text-light-outline">Ambientes</span>
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-label text-label-sm text-light-outline">Ambientes</span>
+              {onUpdateSpaces && !isEditingSpaces && (
+                <button
+                  type="button"
+                  onClick={() => setIsEditingSpaces(true)}
+                  className="font-label text-[11px] text-light-secondary hover:underline"
+                >
+                  Editar
+                </button>
+              )}
+            </div>
             <span className="font-body text-label-md text-light-on-surface">
               {activity.space || 'No especificado'}
             </span>
@@ -256,6 +336,39 @@ export const ActivityReviewPanel: React.FC<ActivityReviewPanelProps> = ({
           </div>
         </div>
 
+        {isEditingSpaces && onUpdateSpaces && (
+          <div className="bg-light-surface-container-low border border-light-outline-variant rounded-md p-3 flex flex-col gap-2.5">
+            <ActivitySpacesPicker
+              label="Editar ambientes"
+              spaces={spaces}
+              selectedSpaces={draftSpaces}
+              onToggleSpace={toggleDraftSpace}
+              externalLocation={draftExternalLocation}
+              onChangeExternalLocation={setDraftExternalLocation}
+              virtualLink={draftVirtualLink}
+              onChangeVirtualLink={setDraftVirtualLink}
+              showValidationHint
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsEditingSpaces(false)}
+                className="px-3 py-1.5 rounded-md border border-light-outline-variant bg-blanco-puro font-label text-label-sm text-light-on-surface"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={savingSpaces || !canSaveSpaces}
+                onClick={handleSaveSpaces}
+                className="px-3 py-1.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-sm disabled:opacity-50"
+              >
+                {savingSpaces ? 'Guardando...' : 'Guardar ambientes'}
+              </button>
+            </div>
+          </div>
+        )}
+
         <ActivityOccurrencesCard
           activity={activity}
           viewMonthStart={viewMonthStart}
@@ -263,19 +376,23 @@ export const ActivityReviewPanel: React.FC<ActivityReviewPanelProps> = ({
           viewMonthLabel={viewMonthLabel}
           selectedOccurrenceDate={selectedOccurrenceDate}
           onToggleExcludedDate={onToggleExcludedDate}
+          onUpdateRecurrence={onUpdateRecurrence}
         />
 
         <ActivityJointMembersCard
-          currentActivityId={activity._id}
+          activity={activity}
+          allActivities={activities}
           jointMembers={jointMembers}
           jointTotalBudget={jointTotalBudget}
           onSelectActivity={onSelectActivity}
+          onUnlinkMember={onUnlinkJointMember}
+          onLinkActivity={onLinkJointActivity}
         />
       </div>
 
       {/* 1. Live Conflict Alert */}
       <ActivityConflictsCard
-        activity={activity}
+        activity={effectiveCandidate}
         approvedDate={approvedDate}
         approvedEndDate={approvedEndDate}
         liveConflicts={liveConflicts}

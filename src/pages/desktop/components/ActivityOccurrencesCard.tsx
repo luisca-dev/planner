@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import type { ActivityDoc } from '../../../types/mia';
+import type { ActivityDoc, ActivityRecurrence } from '../../../types/mia';
 import { formatDisplayDate } from '../../../utils/conflicts';
 import {
   expandActivityOccurrences,
@@ -7,6 +7,7 @@ import {
   isRecurringActivity,
 } from '../../../utils/recurrence';
 import { Icon } from '../../../components/Icon';
+import { RecurrencePicker } from '../../../components/RecurrencePicker';
 
 interface ActivityOccurrencesCardProps {
   activity: ActivityDoc;
@@ -15,6 +16,10 @@ interface ActivityOccurrencesCardProps {
   viewMonthLabel?: string;
   selectedOccurrenceDate?: string | null;
   onToggleExcludedDate?: (activityId: string, isoDate: string) => Promise<void>;
+  onUpdateRecurrence?: (
+    activityId: string,
+    recurrence: ActivityRecurrence | undefined
+  ) => Promise<void>;
 }
 
 export const ActivityOccurrencesCard: React.FC<ActivityOccurrencesCardProps> = ({
@@ -24,17 +29,100 @@ export const ActivityOccurrencesCard: React.FC<ActivityOccurrencesCardProps> = (
   viewMonthLabel,
   selectedOccurrenceDate,
   onToggleExcludedDate,
+  onUpdateRecurrence,
 }) => {
   const [showOccurrencesManager, setShowOccurrencesManager] = useState(false);
   const [showAllOccurrences, setShowAllOccurrences] = useState(false);
   const [togglingDate, setTogglingDate] = useState<string | null>(null);
+  const [isEditingRecurrence, setIsEditingRecurrence] = useState(false);
+  const [draftRecurrence, setDraftRecurrence] = useState<ActivityRecurrence | undefined>(undefined);
+  const [savingRecurrence, setSavingRecurrence] = useState(false);
 
   useEffect(() => {
     setShowOccurrencesManager(false);
     setShowAllOccurrences(false);
+    setIsEditingRecurrence(false);
+    setDraftRecurrence(activity.recurrence);
   }, [activity._id, viewMonthStart]);
 
-  if (!isRecurringActivity(activity.recurrence)) return null;
+  const isRecurring = isRecurringActivity(activity.recurrence);
+  const canEditRecurrence =
+    Boolean(onUpdateRecurrence) && activity.jointRole !== 'collaborator';
+
+  if (!isRecurring && !canEditRecurrence) return null;
+
+  const baseDate = activity.approvedDate || activity.requestedDate;
+  const draftNormalized =
+    draftRecurrence && draftRecurrence.frequency !== 'none' ? draftRecurrence : undefined;
+  const draftInvalid = Boolean(
+    draftNormalized &&
+      (!draftNormalized.untilDate ||
+        draftNormalized.untilDate < baseDate ||
+        expandActivityOccurrences({
+          requestedDate: baseDate,
+          requestedEndDate: baseDate,
+          recurrence: draftNormalized,
+        }).length === 0)
+  );
+
+  const openRecurrenceEditor = () => {
+    setDraftRecurrence(activity.recurrence);
+    setIsEditingRecurrence(true);
+  };
+
+  const handleSaveRecurrence = async () => {
+    if (!onUpdateRecurrence || draftInvalid) return;
+    setSavingRecurrence(true);
+    try {
+      await onUpdateRecurrence(activity._id, draftNormalized);
+      setIsEditingRecurrence(false);
+    } finally {
+      setSavingRecurrence(false);
+    }
+  };
+
+  if (!isRecurring) {
+    return (
+      <div className="flex flex-col gap-2">
+        {!isEditingRecurrence ? (
+          <button
+            type="button"
+            onClick={openRecurrenceEditor}
+            className="self-start inline-flex items-center gap-1.5 font-label text-[11px] text-light-secondary hover:underline"
+          >
+            <Icon name="repeat" className="text-[15px]" />
+            <span>Configurar repetición</span>
+          </button>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <RecurrencePicker
+              value={draftRecurrence}
+              startDate={baseDate}
+              endDate={baseDate}
+              onChange={setDraftRecurrence}
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsEditingRecurrence(false)}
+                className="px-3 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-on-surface"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={savingRecurrence || draftInvalid}
+                onClick={handleSaveRecurrence}
+                className="px-3 py-1.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-sm disabled:opacity-50"
+              >
+                {savingRecurrence ? 'Guardando...' : 'Guardar frecuencia'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const handleToggleDate = async (isoDate: string) => {
     if (!onToggleExcludedDate) return;
@@ -79,9 +167,46 @@ export const ActivityOccurrencesCard: React.FC<ActivityOccurrencesCardProps> = (
             · Presupuesto total de la serie
           </p>
         </div>
+        {canEditRecurrence && !isEditingRecurrence && (
+          <button
+            type="button"
+            onClick={openRecurrenceEditor}
+            className="font-label text-[11px] text-light-secondary hover:underline shrink-0"
+          >
+            Editar
+          </button>
+        )}
       </div>
 
-      {canManageOccurrences && (
+      {isEditingRecurrence && (
+        <div className="flex flex-col gap-2 pt-1.5 border-t border-light-secondary/20">
+          <RecurrencePicker
+            value={draftRecurrence}
+            startDate={baseDate}
+            endDate={baseDate}
+            onChange={setDraftRecurrence}
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setIsEditingRecurrence(false)}
+              className="px-3 py-1.5 rounded-md border border-light-outline-variant bg-blanco-puro font-label text-label-sm text-light-on-surface"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={savingRecurrence || draftInvalid}
+              onClick={handleSaveRecurrence}
+              className="px-3 py-1.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-sm disabled:opacity-50"
+            >
+              {savingRecurrence ? 'Guardando...' : 'Guardar frecuencia'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {canManageOccurrences && !isEditingRecurrence && (
         <div className="flex flex-col gap-1.5 pt-1.5 border-t border-light-secondary/20">
           {isSelectedDateActive && selectedOccurrenceDate && allOccurrences.length > 1 && (
             <button
